@@ -40,6 +40,7 @@ IMPORT_NAMES = {
     "pytest": "pytest",
     "sympy": "sympy",
     "responses": "responses",
+    "jsonschema": "jsonschema",
 }
 
 
