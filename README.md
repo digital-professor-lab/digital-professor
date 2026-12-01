@@ -32,7 +32,8 @@ How a session goes:
    checked before it is sent: no answer given away, no method named too early,
    and new math in the reply is re-checked by a second model call.
 
-Students can type, use math notation, or photograph handwritten work.
+Students can type, use math notation, photograph handwritten work, or speak
+through the optional Tavus digital-human channel.
 Everything the tutor does is recorded step by step for review (the **Run log**).
 
 What makes it different from asking a general chatbot: it follows the course's
@@ -41,6 +42,8 @@ the student think rather than hand over solutions.
 
 Current limits: this is a development demo. It runs on one computer, keeps data
 only for testing, has no student accounts, and has been tested on Calculus I.
+The Tavus channel requires an active deployment and remains optional; without
+one, the text and browser-microphone paths continue to work.
 
 To try it, follow the five steps in
 [`docs/notes/CONFIGURATION.md`](docs/notes/CONFIGURATION.md#1-quick-start).
@@ -75,16 +78,18 @@ The root package is divided by specification ownership:
 | Package | Current responsibility |
 |---|---|
 | `interaction` | Preserve typed or handwritten input, handle recognition and confirmation, construct factual `StudentEvidence`, coordinate handoffs, and record trace events. |
-| `course_context` | Parse syllabus and notes, preserve page/line mappings, publish an in-memory course workspace, and build a partial runtime Question Schema. |
+| `course_context` | Parse syllabus, lecture notes, and textbooks; preserve page/line mappings; publish a course workspace; and build a partial runtime Question Schema. |
 | `retrieval` | Index the ingested course blocks at publication and answer one `RetrievalRequest` per turn through Retrieval V1 (`retrieval_tool`), returning passages with document, version, page, line, and source-view links. Falls back to a keyword index when Retrieval V1 is not installed. |
 | `tutoring` / `runtime` | Maintain a session, link follow-up evidence, optionally call an OpenAI-compatible model, produce `TutoringAction`, and apply state only after confirmed delivery. |
-| `assessment` | Run one-question-at-a-time, lecture-note-grounded quizzes; preserve responses as Student Evidence; evaluate with a non-binary rubric; collect difficulty ratings; choose the next bounded difficulty; and publish factual outcomes for later Tutoring Engine decisions. |
+| `assessment` | Generate a source-grounded course question bank at publication; run one-question-at-a-time adaptive assessments with up to three guided attempts per question; retain pseudonymous student evidence in SQLite; skip provisionally mastered concepts; and report individual progress plus cohort knowledge gaps. |
 
 Delivery remains mocked. Course workspaces, indexes, and sessions are
 in-memory and reset when the server restarts (with `DP_KEEP_COURSES=1`,
-published courses are saved and restored). Without a provider key, the demo
-uses a deterministic grounded prompt; with a configured key, it calls the
-selected OpenAI-compatible model.
+published courses are saved and restored). Assessment question banks and
+pseudonymous student/cohort observations are stored locally in
+`.cache/assessment.sqlite3` by default. Assessment bank generation requires the
+configured DP provider; failures remain visible and do not fall back to the
+legacy template question generator.
 
 ## Repository setup
 
@@ -169,7 +174,7 @@ and build retrieval**. A file placed in the wrong step (for example the
 textbook as the syllabus) is rejected at once with a message saying where it
 belongs. Chat stays unavailable until parsing,
 page/line normalization, chunking, and retrieval indexing finish. The app then
-reports that the course is ready for queries and opens tutoring setup.
+opens Course Context review if needed, or goes directly to assessment setup.
 
 Before publication, ingestion compares course identity signals from the
 syllabus against each notes/textbook file. A conflicting explicit course number
@@ -266,28 +271,82 @@ Responses output. OpenAI documents the model-list behavior in its
 
 Visible progress bars report the current client-side stage for syllabus and
 notes upload, course preparation, tutoring turns, provider checks, and
-handwriting recognition. Because the current backend operations are synchronous,
-intermediate percentages are stage indicators rather than server-streamed
-completion measurements.
+handwriting recognition. Their intermediate percentages are stage indicators.
+Question-bank preparation separately reports how many knowledge points the
+backend has checked.
 
 ### Run an assessment
 
-After publishing a course with lecture notes, open **Assessments**:
+After publishing a course with Course Context and lecture notes/textbook
+material, open **Assessments**. The app generates and validates three questions
+per supported knowledge point when the course is published; lecture notes take
+priority and textbooks supplement them. If Course Context needs review, choose
+**Save and open Assessments**. Saving does not wait for the model: Assessments
+shows progress for the approved version, including after a refresh, and enables
+**Start course assessment** when its bank is ready. Do not re-upload or save
+again to check progress. Each completed knowledge point is saved locally. If
+the provider returns malformed questions, the app requests one correction for
+that point; after a repeated failure it stops issuing new requests. Choose
+**Resume question bank** (or **Generate or retry question bank** if nothing was
+saved) to process only unfinished points for the same course version. Partial
+results are never used to assess a student.
+Switching courses or approving a new context opens a clean setup screen, without
+deleting recorded scores. Refreshing an active course-wide assessment resumes
+it only for the same student, course and question-bank version.
 
-1. Select the course and a topic extracted from its notes.
-2. Choose a starting difficulty and one or more formats: multiple choice,
-   true/false, or open ended.
+1. Select the course and keep the browser-generated anonymous student ID (or
+   copy it to continue progress on another device). Do not use a name or email.
+2. Choose a starting difficulty and start the course-wide assessment. Questions
+   come from the same frozen bank for all students. An ID-specific ordering
+   prioritizes distinct, not-yet-tested topics, choosing the nearest available
+   difficulty within the selected topic. Eligible topics are revisited only
+   when breadth is exhausted.
 3. Submit one response. Typed responses pass through the same immutable
    `StudentSubmission` and `StudentEvidence` pipeline used by tutoring.
-4. Review the continuous score, concept/method/execution/communication results,
-   explanation, and lecture-note page/line citations.
-5. Rate the question **too easy**, **just right**, or **too hard**. Only then is
-   the next question generated, with difficulty changing by at most one level.
+4. Review the score, rubric feedback, and cited source passages; rate the
+   question **too easy**, **just right**, or **too hard**. The next question is
+   selected from the frozen bank, with difficulty changing by at most one level.
+5. After at least two observations for a knowledge point, an average score of
+   `0.80` or higher and no score below `0.65` mark it as provisionally mastered;
+   its remaining questions are skipped. The assessment asks at most three
+   questions per point. After **20 distinct scored questions per student and
+   course version**, the quiz is submitted automatically, with no last rating.
+   Returning with the same ID shows the final score out of 100, strengths,
+   mixed evidence, and concepts needing reinforcement. Unassessed concepts
+   are not graded. Early exits can continue where eligible questions remain.
+6. Use **Next student** for a fresh anonymous ID, or enter a returning
+   student's ID in setup. The class average gives each **completed** quiz
+   equal weight. Below 20 scores, progress is saved but does not affect that
+   average. Completed-quiz concept counts and live classwide knowledge gaps
+   are shown separately; neither report lists classmates' IDs.
 
-Assessment V1 excludes syllabus and textbook passages from both generation and
-evaluation. Its deterministic local evaluator keeps the demo usable without an
-API key and records its limitations; richer provider-backed checking and math
-verification remain follow-up work.
+With `DP_ASSESSMENT_SEMANTIC_GRADING=1`, course-wide open answers are checked
+for meaning in **one local rubric-grading call per attempt**. Valid paraphrases,
+short answers and equivalent notation can receive full credit. Each frozen
+criterion counts equally (full, half, or no credit), supported by the learner's
+own words. If the result cannot be substantiated, no attempt or grade is
+recorded. Multiple-choice and true/false grading remain deterministic.
+With the model installed, its opt-in regression can be run with
+`DP_TEST_LOCAL_RUBRIC=1 PYTHONPATH=src python -m pytest tests/assessment -k real_local_grader`.
+
+Independently, with `DP_ASSESSMENT_SEMANTIC_COVERAGE=1`, a localhost-only Ollama checker
+can also recognize a topic explained in the student's own words, including
+after an explicit choice (e.g. `B, because ...`). Primary feedback, advancement
+and quiz submission do not wait for background coverage verification.
+**Checking final attempt…** refers to grading this answer; a separate notice
+shows any pending ungraded coverage checks and refreshes the report when done.
+If the result cannot be confirmed, **Check saved question** reads the session
+without resubmitting. A verified additional
+topic is skipped for this student and bank only. It adds coverage, **not** a
+question, grade, or mastery observation. Mentions, echoes, uncertain matches
+and service failures do not remove questions. The report distinguishes directly
+tested topics, additional verified coverage, and tentative single-question signals.
+
+Course Context defines assessment scope but administrative syllabus details are
+not used as question evidence. Provider-generated questions and answer keys are
+validated and frozen against retrieved sources. Both the semantic and lexical
+demo evaluators produce provisional evidence, not formal certification. Changes
+to the evaluator do not retroactively regrade saved answers or rebuild banks.
 
 The browser stores the active session ID in local storage and reloads the
 server-side transcript after a page refresh. This survives browser refreshes,
@@ -304,7 +363,8 @@ The **Activity log** sidebar item reads a bounded session summary from these
 backend files: preserved/recognized input, the selected action and policy phase,
 output, and sources. It does not expose private model chain-of-thought. Backend
 records keep exact typed input and distinguish OCR output from confirmed text.
-Office Hours and Assessments remain placeholders.
+Office Hours remains a placeholder; Assessments is available for published
+courses with a ready question bank.
 See [`docs/notes/INTEGRATED_DEMO.md`](docs/notes/INTEGRATED_DEMO.md) for details.
 
 The handwriting unit tests use a deterministic recognizer and do not require a
@@ -406,10 +466,10 @@ implementation moves responsibilities between modules.
 - Made syllabus-scoped textbook ingestion optional (`DP_TEXTBOOK_SCOPE=on`);
   the whole textbook is ingested by default.
 - Added the configuration guide `docs/notes/CONFIGURATION.md`.
-- Added the Assessment module specification, six JSON Schemas, note-only
-  retrieval filtering, adaptive quiz state, non-binary evaluation, student
-  difficulty ratings, assessment APIs/UI, restoration, Activity events, and an
-  explicit Assessment-to-Engine handoff port for targeted follow-up decisions.
+- Added provider-generated, source-versioned assessment banks with lecture-note
+  priority, adaptive course-wide assessment, pseudonymous SQLite progress,
+  provisional mastery skips, cohort knowledge-gap summaries, and an
+  Assessment-to-Engine evidence handoff.
 
 ### Next
 
@@ -424,13 +484,13 @@ The following specification work is not yet implemented in the root product:
   fallbacks, and full failure behavior.
 - Replace lexical in-memory search with the specified Retrieval tool loop,
   embedding index, evidence check, and citation validator.
-- Replace the deterministic assessment generator/evaluator with validated
-  provider and math-checker paths while preserving the frozen rubric and
-  lecture-note-only source boundary.
+- Extend provisional response scoring with formal mathematical verification
+  while preserving frozen rubrics and the lecture-note-first source boundary.
 - Implement Delivery as a product module, including structured presentation
   failures, retries, accessibility adaptations, and the avatar handoff.
 - Add durable course/session/trace storage, retention rules, authentication,
-  and authorization. The current state disappears on server restart.
+  and authorization. Active sessions remain in memory; question banks and
+  pseudonymous assessment observations are persisted locally.
 - Complete recorded-voice input. Real-time voice/video interaction remains
   deferred.
 - Expand schema validation and compatibility checks for every shared record.

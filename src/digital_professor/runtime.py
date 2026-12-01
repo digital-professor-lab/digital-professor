@@ -259,21 +259,17 @@ class DemoApplication:
                     if isinstance(record, dict) and record.get("id") == record_id:
                         record[field] = value
                         break
-        try:
-            status, review = validate_and_flag(cc)
-            if status == "validation_failed":
-                status = "review_required"
-            elif status in ("validated", "review_required"):
-                status = "reviewed"
-        except Exception:
-            status, review = "reviewed", course.course_context_review
+        status, review = validate_and_flag(cc)
+        if status not in {"validated", "review_required"}:
+            raise ValueError("Course Context was not saved: the edited fields did not pass validation.")
         updated = replace(
             course,
             course_context=cc,
-            course_context_status=status,
+            course_context_status="reviewed",
             course_context_review=review,
         )
         self.courses[course_id] = updated
+        course_cache.remember(updated)
         return updated
 
     def start_session(

@@ -1,6 +1,6 @@
 # Assessment Module — V1 Specification
 
-**Status:** Draft V0.1 for team review  
+**Status:** Draft V0.2 for team review
 **Primary owner:** Jonathan  
 **Related specifications:** [Architecture](architecture.md), [Shared Interfaces](interfaces.md), [Student Interaction](student-interaction.md), [Retrieval](rag-retrieval.md), [Tutoring Engine](tutoring-engine.md)
 
@@ -10,14 +10,21 @@ Assessment records defined here are module-owned proposals until promoted into
 
 ## 1. Purpose and scope
 
-The Assessment module runs a course-grounded, adaptive quiz one question at a
-time. It selects a target concept, requests supporting evidence from approved
-lecture notes, creates a multiple-choice, true/false, or open-ended question,
-accepts one student response through Interaction, evaluates what is correct and
-incorrect with a non-binary score, and explains why using citations to the
-course notes. After each result, the student rates the question **too easy**,
-**just right**, or **too hard**. The next question uses that rating together
-with response time, response quality, and relevant tutoring history.
+The Assessment module prepares a provider-generated question bank from Course
+Context and course evidence, then runs a course-wide adaptive oral assessment
+one question at a time. Lecture notes are primary evidence; textbook passages
+may supplement them. The service freezes each validated question, answer key,
+rubric, and citations before delivery, and uses a pseudonymous student ID to
+track asked questions and provisional knowledge evidence across sessions.
+After each result, the student rates the question **too easy**, **just right**,
+or **too hard**. The next bank question uses that rating together with response
+time, response quality, and relevant tutoring history.
+In a course-wide assessment, a response below `0.80` receives passage-grounded
+Socratic guidance and up to two retries (three attempts total). If the third
+attempt is still below the threshold, Assessment records one final observation,
+shows the supported answer, and advances without asking for a difficulty rating.
+A correct or sufficiently complete response continues through the existing
+difficulty-rating flow.
 
 The module is built on the existing tutoring loop. It reuses:
 
@@ -30,12 +37,29 @@ The module is built on the existing tutoring loop. It reuses:
 ### V1 scope
 
 - One active assessment question per session.
+- A course-scoped bank of up to three questions per supported knowledge point,
+  generated automatically when a course is published or Course Context is
+  approved. Approval returns without waiting for generation. Clients may poll
+  progress for that source version; a second request for the same version
+  reuses its pending build. A previous version's result must not enable Start
+  or restore a student's question, score panel, or voice session in the new setup.
 - Multiple-choice, true/false, and open-ended questions.
 - Typed text and LaTeX responses; confirmed handwriting MAY use the existing
   Interaction pipeline.
 - Adaptive difficulty using bounded, explainable signals.
+- Up to three attempts per course-wide question, with answer-revealing feedback
+  only after the final unsuccessful attempt.
 - Non-binary response evaluation with dimension-level feedback.
-- Note-only grounding for questions, answers, and explanations.
+- Lecture-note-first grounding; textbooks are supplemental, while syllabus
+  administration details are excluded from question evidence.
+- One quiz per pseudonymous student, course and frozen bank version. Its
+  twentieth distinct scored question automatically submits it, across sessions.
+- Cross-session provisional evidence for a pseudonymous student. A knowledge
+  point is provisionally demonstrated after at least two observations, an
+  average score of at least `0.80`, and no score below `0.65`; remaining
+  questions for that point are skipped.
+- A course-level cohort report with aggregate reinforcement counts and no
+  student identifiers.
 - Activity-log events for question delivery, response, evaluation, rating, and
   adaptation.
 
@@ -43,8 +67,9 @@ The module is built on the existing tutoring loop. It reuses:
 
 - Executing or grading student code.
 - Plot, graph, and engineering-diagram interpretation.
-- Textbook grounding. The record design permits it later, but V1 MUST reject
-  textbook and syllabus passages for assessment generation/evaluation.
+- Formal mathematical verification. The local semantic rubric evaluator and
+  the legacy lexical demo evaluator MUST both be described as provisional.
+- Repeated attempts beyond the frozen three-question bank per knowledge point.
 - Timed exams, grades, gradebook/LMS export, proctoring, and high-stakes use.
 - Formal mastery certification or psychometrically calibrated item response
   theory.
@@ -54,10 +79,13 @@ The module is built on the existing tutoring loop. It reuses:
 ### The Assessment module owns
 
 - Starting, pausing, resuming, and ending an assessment session.
-- Selecting the next concept and bounded difficulty target.
-- Choosing among enabled question formats.
-- Requesting note-only grounding for generation and evaluation.
-- Validating that every generated question is answerable from retrieved notes.
+- Generating, validating, versioning, and freezing the course question bank.
+- Selecting an unasked question for a concept that is not provisionally mastered,
+  subject to the per-concept and per-session limits.
+- Requesting lecture-note-first grounding for generation and evaluation, with
+  textbook passages used only as supplemental evidence.
+- Validating that every generated question and answer key is supported by its
+  cited passages.
 - Freezing the question, answer key, rubric, and source set before delivery.
 - Ensuring only one question is active at a time.
 - Requesting evaluation of confirmed `StudentEvidence` against the frozen
@@ -65,6 +93,10 @@ The module is built on the existing tutoring loop. It reuses:
 - Producing a non-binary score and dimension-level findings.
 - Requesting and storing the student's perceived-difficulty rating.
 - Computing the next difficulty decision and recording its signal breakdown.
+- Persisting per-student observations under pseudonymous IDs and skipping
+  remaining questions after the provisional mastery threshold is met.
+- Reporting aggregate course-level concepts that need reinforcement without
+  exposing student IDs.
 - Publishing assessment events to the shared activity trace.
 
 ### The Assessment module does not own
@@ -98,11 +130,12 @@ it is not itself a mastery label.
 | Dependency | Required capability |
 |---|---|
 | Course Context | Course, concept, and learning-objective identifiers; approved source inventory. |
-| Retrieval | Course-scoped note-only retrieval with stable passage, page, line, version, and highlight references. |
+| Retrieval | Course-scoped lecture-note/textbook retrieval with stable passage, page, line, version, and highlight references. |
 | Interaction | Immutable `StudentSubmission`, confirmed `StudentEvidence`, response timing, attempt links, and handwriting confirmation. |
 | Tutoring Engine | Relevant learner/tutoring history and response checking without changing the submitted evidence. |
 | Delivery | Render question types, LaTeX, source links, feedback, and difficulty-rating controls. |
-| Session/state store | Persist active question, frozen rubric, prior questions, ratings, and adaptation decisions. |
+| Session/state store | Persist frozen question banks and pseudonymous per-student observations; retain active-session state and adaptation decisions. |
+| SQLite assessment store | Persist source-versioned banks, response scores, asked question IDs, and aggregate cohort inputs locally. |
 | Activity trace | Append student-visible summaries and optional diagnostic details. |
 | Model provider | Structured generation/evaluation output with configured model/version and usage metadata. |
 
@@ -112,7 +145,7 @@ it is not itself a mastery label.
 |---|---|---|
 | `AssessmentStartRequest` | Interaction/UI | Course, session, optional concept/objective, question-count goal, allowed formats. |
 | Course/concept view | Course Context | IDs and versions MUST resolve to the active course. |
-| `GroundingBundle` | Retrieval | Every passage MUST be from the active course and `lecture_notes` in V1. |
+| `GroundingBundle` | Retrieval | Every passage MUST be from the active course and `lecture_notes` or `textbook`; lecture notes have priority. |
 | Relevant `LearnerState` summary | Tutoring Engine | Use only evidence tied to the selected concept/objective; preserve confidence/limitations. |
 | Tutoring history summary | Tutoring Engine/session trace | Use prior help level, attempts, concepts, and delivered actions; do not ingest private chain-of-thought. |
 | `StudentEvidence` | Interaction | MUST be confirmed/valid and linked to the active assessment question and attempt. |
@@ -134,20 +167,21 @@ or `interrupted`. Such timing MUST NOT increase difficulty or lower a score.
 
 ### 4.2 Source policy
 
-For V1, an assessment `RetrievalRequest` MUST include:
+An assessment evidence request MUST include:
 
 ```json
 {
-  "allowed_source_types": ["lecture_notes"],
-  "excluded_source_types": ["syllabus", "textbook", "other"]
+  "allowed_source_types": ["lecture_notes", "textbook"],
+  "excluded_source_types": ["syllabus", "other"]
 }
 ```
 
-The Assessment module MUST validate the returned bundle again. A syllabus may
-identify course structure or the selected concept, but syllabus text MUST NOT
-be used to generate a question, answer key, correctness judgment, or student
-explanation. A generated question without sufficient lecture-note support MUST
-not be delivered.
+The Assessment module MUST validate the returned sources again. Course Context
+may define scope, concepts, prerequisites, and learning goals, but administrative
+syllabus text MUST NOT be used as evidence for a question, answer key,
+correctness judgment, or explanation. Textbook passages may supplement notes
+but MUST NOT override a conflicting lecture-note convention. A generated
+question without sufficient passage support MUST not be delivered.
 
 ## 5. Functions and expected behavior
 
@@ -156,32 +190,102 @@ not be delivered.
 | `start_assessment` | Start request, course/session refs | `AssessmentSession` | Validate configuration and create a session with no active question. |
 | `select_target` | Learner/tutoring history, prior assessment results | Target concept/objective | Prefer unresolved or weakly evidenced concepts; respect requested scope and avoid unsupported targets. |
 | `compute_difficulty` | Correctness, response time, rating, history | `DifficultyDecision` | Combine bounded signals, apply guardrails, and record the rationale. |
-| `request_note_grounding` | Target and course snapshot | `GroundingBundle` | Request lecture notes only; reject wrong-course, stale, syllabus, or unsupported bundles. |
-| `generate_question` | Target, difficulty, note passages, format | Candidate question | Generate one answerable question, answer key, rubric, distractor rationale if applicable, and citations. |
+| `request_course_evidence` | Target and course snapshot | `GroundingBundle` | Retrieve lecture notes first and textbook supplements; reject wrong-course, stale, syllabus, or unsupported passages. |
+| `generate_question_bank` | Course Context scope, difficulty range, retrieved passages | Candidate bank | Generate up to three supported questions per concept with answer keys, rubrics, and citations. |
 | `validate_question` | Candidate and grounding bundle | Frozen `AssessmentQuestion` or failure | Check format, answerability, uniqueness, source support, leakage, LaTeX, and schema validity. |
 | `present_question` | Frozen question | `TutoringAction`/assessment delivery request | Reveal only display-safe fields; keep answer/rubric restricted. |
 | `accept_response` | Confirmed `StudentEvidence` | Evaluation request | Enforce active-question/attempt links; never score raw or ambiguous recognition. |
-| `evaluate_response` | Evidence, frozen key/rubric, same-version notes | `AssessmentEvaluation` | Identify correct, partial, incorrect, unsupported, and omitted elements and explain why. |
-| `present_result` | Evaluation and safe citations | Feedback action | Show score band, findings, explanation, and note citations without exposing hidden model reasoning. |
+| `evaluate_response` | Evidence, frozen key/rubric, same-version sources | `AssessmentEvaluation` | Identify correct, partial, incorrect, unsupported, and omitted elements and explain why. |
+| `present_result` | Evaluation and safe citations | Feedback action | Show score band, findings, explanation, and lecture-note-first citations without exposing hidden model reasoning. |
 | `record_question_rating` | Student rating | `QuestionRating` | Store the rating separately from correctness and mark the cycle complete. |
 | `record_assessment_result` | Completed evaluation, rating, and difficulty decision | Engine acknowledgement and optional `TutoringAction` | Send factual evidence to the Engine; only the Engine updates learner state or selects a targeted intervention. Log Engine failures without losing the completed assessment cycle. |
-| `choose_next_question` | Completed cycle and current state | Next target/format/difficulty or end | Generate only after evaluation and rating, unless rating is explicitly skipped by policy. |
-| `end_assessment` | Session state | `AssessmentSummary` | Return completed count and concept-level evidence with limitations; do not claim certified mastery. |
+| `choose_next_question` | Completed cycle, student progress, frozen bank | Next question or end | Skip mastered concepts; stop at 20 questions, bank exhaustion, or when all supported concepts are provisionally demonstrated. |
+| `summarize_cohort` | Source-versioned course observations | Cohort knowledge-gap report | Report aggregate counts of reinforced/mixed concepts; never expose student identifiers. |
+| `end_assessment` | Session state | `AssessmentSummary` plus course-progress view | Return completed count and current-session evidence; the companion view includes cumulative coverage, unasked/unsupported points, and limitations without claiming certified mastery. |
+
+### Course question bank and provisional progress
+
+On publication, or after Course Context review, the configured DP provider
+MUST generate exactly three questions for each concept with sufficient
+lecture-note/textbook evidence. Course Context supplies scope, prerequisites,
+and learning goals; it does not supply administrative question content.
+Lecture-note passages are retrieved first and remain authoritative when
+textbook passages conflict. Every question MUST cite its supporting passages,
+and its answer key and rubric MUST be schema-validated before the bank is
+persisted with the source version. A generation failure or unsupported concept
+MUST remain visible; the system MUST NOT fall back to template questions.
+At most three concepts are processed concurrently. A malformed concept response
+gets one correction attempt. Each validated set of three, or a determination
+that no eligible passages exist, is checkpointed against the exact course and
+source version. A failed build retains those checkpoints for an explicit retry;
+neither an incomplete build nor checkpoints for another version unlock assessment.
+
+For each pseudonymous student ID and source version, a bank question is reserved
+when presented so overlapping sessions do not issue it twice; an observation is
+stored only after a response is scored. An unanswered presentation consumes a
+question slot but supplies no mastery evidence. At the end of each response,
+provisional mastery is recomputed from all that student's observations for the
+concept. At least two observations, an average score of `0.80` or higher, and
+no score below `0.65` are required for a mastery-based skip. Selection favors
+topics with the fewest directly scored questions, avoiding already-seen titles
+and presentations where possible. A stable student- and bank-specific tie-break
+varies topic selection; the nearest available difficulty is chosen within the
+topic. A fresh quiz with enough eligible topics targets 20 different concepts.
+If fewer remain, the selector can revisit unmastered direct targets.
+The first 20 distinct scored questions across sessions form
+the student's quiz. Each contributes its final score with equal weight. On the
+twentieth score, Assessment skips the difficulty rating and returns the final
+report; reopening the same quiz shows that report, not another question.
+Unanswered presentations and intermediate retries do not count. An early exit
+or an exhausted bank with fewer than 20 scores has no official grade.
+Concepts without
+sufficient sources, concepts not reached before the session limit, and
+exhausted concepts below threshold MUST be reported as unsupported or
+insufficient evidence, not as mastered.
+
+An optional local semantic checker examines the student's own explanations,
+including on an explicitly selected objective answer. At resolution it may
+record an unasked additional concept only with a high-confidence, consistent
+judgment supported by an actual student quote and a quote in that concept's
+frozen lecture-note/textbook sources. The primary observation is committed
+first; a bounded background worker verifies additional coverage without holding
+the student's session lock or delaying the next question. A subsequent transaction
+attaches verified evidence only to that committed evaluation and only if the
+topic has still not been presented. Pending, interrupted or failed checks
+never change a grade or skip a topic. Links store evidence IDs, passage IDs
+and quote offsets, not another copy of the answer. These concepts are skipped
+for this student and source version, but do not add grade slots or certify
+mastery. Bare choices, unsupported or uncertain claims, or an unavailable
+checker cannot produce skips. Reports distinguish direct, additionally
+explained, and unassessed concepts, and label single-question signals as tentative.
+
+`POST /api/courses/{course_id}/assessment-report` with a pseudonymous
+`student_id` reads `quiz_report` without starting a session. Its overall
+score is in `[0,1]` (null before completion); it lists strengths, reinforcement
+needs, mixed evidence, and coverage. Course-wide session responses expose the
+same report inside `course_progress`. Historical records are not rewritten.
+
+The cohort's `quiz_results` counts each completed student once, averages those
+students' final scores, and summarizes their evidence per concept. Students
+with fewer than 20 scored questions are excluded from this official summary.
+Separately, after every scored response, the cohort report MUST update live aggregate
+per-concept counts for students with insufficient, mixed, reinforced, or
+provisionally demonstrated evidence. Student IDs MUST NOT be included in the
+cohort response.
 
 ### 5.1 One-question-at-a-time state machine
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Ready
-    Ready --> Grounding: select target + difficulty
-    Grounding --> Generating: supported notes found
-    Generating --> Active: question validated + delivered
+    [*] --> BankBuilding: course published / Course Context approved
+    BankBuilding --> BankReady: grounded questions validated
+    BankBuilding --> BankIncomplete: source or generation failure
+    BankReady --> Ready: student starts assessment
+    Ready --> Active: select unasked question + difficulty
     Active --> Evaluating: confirmed StudentEvidence received
     Evaluating --> AwaitingRating: result delivered
-    AwaitingRating --> Ready: rating recorded
-    Ready --> Complete: stop requested or goal reached
-    Grounding --> Paused: insufficient note support
-    Generating --> Paused: invalid or unsupported question
+    AwaitingRating --> Ready: rating and observation recorded
+    Ready --> Complete: mastery, bank exhaustion, limit, or stop
     Active --> Paused: timeout / delivery failure
 ```
 
@@ -194,13 +298,21 @@ The system MUST NOT generate or expose question N+1 while question N is
 |---|---|
 | Multiple choice | 2–5 choices; one best answer unless explicitly marked multi-select; plausible note-grounded distractors; no trick wording. |
 | True/false | One precise proposition; answer key includes the note-grounded reason and, when false, a corrected statement. |
-| Open ended | Expected response mode and dimension rubric are frozen; accept equivalent notation/reasoning where mathematically valid. |
+| Open ended | With local semantic grading enabled, compare each frozen required idea to the learner's meaning, using the expected answer, reviewed terminology and cited passages. Equivalent wording and notation earn the same credit. |
 
 Question and response content SHOULD use `$...$` for inline LaTeX and `$$...$$`
 for standalone equations. Delivery MUST render the source text safely while the
 canonical record retains the original LaTeX.
 
 ### 5.3 Non-binary correctness
+
+When local semantic grading is enabled for a course-wide open answer, the
+grader interprets each frozen required element using the reference, course
+terminology and cited passages. Non-missing judgments must cite words in that
+answer. The backend awards 1, 0.5 or 0 per criterion and uses their mean as the
+rubric signal, without a word-count penalty. Malformed or unsubstantiated
+judgments leave the same attempt available; they are not lexical failures.
+Confirmed additional coverage is never an input to this grade.
 
 `correctness_score` is a bounded value in `[0.0, 1.0]`, supported by explicit
 rubric dimensions rather than an unsupported model confidence. Recommended V1
@@ -260,18 +372,18 @@ rationale.
 Before delivery, the module MUST verify:
 
 1. The target concept and objective belong to the active course/version.
-2. At least one supporting lecture-note passage exists.
+2. At least one supporting lecture-note or textbook passage exists, with
+   lecture-note sources preferred.
 3. All answer-key claims and required explanation elements resolve to those
    passages.
 4. No syllabus or disallowed source passage is present.
 5. The prompt is answerable without unseen information.
 6. The answer key is unique enough for the selected format.
-7. Distractors are plausible but not also correct under the notes.
+7. Distractors are plausible but not also correct under the cited sources.
 8. LaTeX is syntactically renderable or safely shown as source text.
 9. The question does not reveal its answer through wording, metadata, sources,
    or a prior activity-log event.
-10. The question is not a near-duplicate of a recent question unless deliberate
-    reinforcement is recorded.
+10. The question is not a near-duplicate of another question in the frozen bank.
 
 ### 5.6 Evaluation and feedback
 
@@ -284,12 +396,12 @@ return:
 - what was incorrect or missing;
 - why, in student-facing language;
 - the rubric-derived score and limitations;
-- relevant note citations with page/line/highlight links; and
+- relevant lecture-note-first citations with page/line/highlight links; and
 - whether human review or a tutoring handoff is recommended.
 
-The student-facing explanation MUST NOT cite the syllabus. If retrieved notes
-cannot support the judgment, return `insufficient_grounding` and do not invent
-an explanation or silently switch to general model knowledge.
+The student-facing explanation MUST NOT cite the syllabus. If the retrieved
+source set cannot support the judgment, return `insufficient_grounding` and do
+not invent an explanation or silently switch to general model knowledge.
 
 ## 6. Outputs and records
 
@@ -332,7 +444,7 @@ at most one level.
 | `concept_ids`, `objective_ids`, `difficulty_level`, `question_type` | Shared | Target and presentation metadata. |
 | `prompt_latex`, `choices` | Student-safe | Delivered question content. |
 | `answer_key`, `rubric`, `distractor_rationales` | Restricted | Frozen evaluation material; MUST NOT reach student UI before submission. |
-| `grounding_passage_ids`, `content_versions` | Shared/restricted view | Exact note support. Student-facing links MAY appear after evaluation. |
+| `grounding_passage_ids`, `content_versions` | Shared/restricted view | Exact lecture-note/textbook support. Student-facing links MAY appear after evaluation. |
 | `expected_time_ms` | Restricted/diagnostic | Optional adaptation reference, never a correctness threshold. |
 | `status` | Shared | `candidate`, `validated`, `active`, `answered`, `evaluated`, `closed`, `invalid`. |
 
@@ -345,7 +457,7 @@ at most one level.
 | `dimension_results` | Yes | Earned value, status, explanation, and source refs per dimension. |
 | `correct_elements`, `partial_elements`, `incorrect_elements`, `omitted_elements` | Yes | Factual result breakdown. |
 | `feedback_latex` | Yes | Student-facing explanation with safe LaTeX. |
-| `grounding_refs` | Yes | Note-only passage/page/line/highlight references. |
+| `grounding_refs` | Yes | Lecture-note-first passage/page/line/highlight references. |
 | `response_time_ms`, `timing_quality` | Yes | Timing observation and quality. |
 | `review_status` | Yes | `not_required`, `recommended`, `required`. |
 | `limitations` | Yes | Missing evidence, checker limits, or grounding limits. |
@@ -368,9 +480,12 @@ MUST NOT contain private model chain-of-thought.
 
 ### 6.6 `AssessmentSummary`
 
-Contains question count, format/difficulty history, concept-level evidence,
-source versions, and limitations. It MUST say `insufficient_evidence` rather
-than infer mastery from too few or unsupported observations.
+Contains current-session question count, format/difficulty history,
+concept-level evidence, source versions, and limitations. The companion
+course-progress view combines the student's source-versioned observations
+across sessions and lists remaining/unsupported questions. Both outputs MUST
+distinguish `insufficient_evidence` from provisional mastery and MUST NOT
+represent a score threshold as certified mastery.
 
 ## 7. Integration and handoffs
 
@@ -380,26 +495,31 @@ sequenceDiagram
     participant A as Assessment
     participant C as Course Context
     participant R as Retrieval
+    participant P as Configured Provider
     participant I as Interaction
     participant T as Tutoring Engine
     participant L as Activity Trace
 
-    UI->>A: AssessmentStartRequest
-    A->>C: Resolve concept/objective + course version
-    A->>T: Request relevant learner/tutoring summary
-    A->>R: RetrievalRequest (lecture_notes only)
+    C->>A: Course Context + eligible source versions
+    A->>R: Lecture-note-first evidence request per supported concept
     R-->>A: GroundingBundle + source locations
-    A->>A: Generate, validate, and freeze one question
+    A->>P: Generate up to three candidate questions per concept
+    P-->>A: Candidate questions and answer keys
+    A->>A: Validate and persist source-versioned frozen bank
+    UI->>A: AssessmentStartRequest
+    A->>C: Resolve course concepts + source version
+    A->>T: Request relevant learner/tutoring summary
+    A->>A: Select unasked question for an unmastered concept
     A->>UI: Display-safe AssessmentQuestion
     UI-->>I: Student response
     I-->>A: Confirmed StudentEvidence + timing
-    A->>T: Evaluate against frozen rubric and notes
-    T-->>A: Dimension findings / checker result
-    A->>UI: AssessmentEvaluation + note citations
+    A->>A: Evaluate against frozen rubric and source set
+    A->>UI: AssessmentEvaluation + citations
     UI-->>A: QuestionRating
+    A->>A: Update student evidence and cohort counts
     A->>A: DifficultyDecision
     A->>L: Question, response, result, rating, adaptation events
-    A->>UI: Next question or AssessmentSummary
+    A->>UI: Next question or summary + course progress
 ```
 
 ### 7.1 Interaction contract
@@ -444,9 +564,11 @@ and validation failures under the shared logging configuration.
 
 | Failure | Detection/response | Downstream behavior |
 |---|---|---|
-| No lecture-note support | Return `insufficient_grounding`. | Do not generate or evaluate; offer another concept or tutoring. |
-| Retrieval returns syllabus/textbook in V1 | Return `source_policy_violation`; log passage IDs. | Reject bundle; do not silently filter and continue unless a complete eligible bundle remains and policy permits it. |
+| No lecture-note/textbook support | Mark the concept unsupported in the bank. | Do not generate a question for it; report it as unassessed. |
+| Retrieval returns syllabus or `other` content | Return `source_policy_violation`; log passage IDs. | Reject the source set; do not use administrative syllabus content as question evidence. |
 | Generated question is ambiguous or has multiple correct answers | Return `question_validation_failed`; retry within budget. | Never deliver invalid candidate. |
+| Provider output or question-bank persistence fails | Store a visible failure status and safe error summary. | Do not fall back to template questions; allow an explicit retry. |
+| Question bank is exhausted or the 20-question session limit is reached | End with a course-progress view. | Mark remaining knowledge as insufficient evidence, not mastered. |
 | Answer/rubric leakage | Return `content_leakage_detected`. | Block delivery and regenerate within budget. |
 | Unconfirmed handwriting ambiguity | Return `confirmation_required`. | Interaction asks student to confirm; no score. |
 | Stale/wrong question response | Return `question_link_mismatch`. | Preserve submission; do not evaluate against another question. |
@@ -536,21 +658,27 @@ private chain-of-thought, or unrestricted student artifacts.
 
 ## 11. V1 acceptance scenarios
 
-1. A supported concept produces one note-grounded question with a frozen rubric
-   and no syllabus passage.
+1. Publishing a supported course produces three source-grounded questions per
+   supported knowledge point, with lecture notes preferred, frozen rubrics,
+   and no syllabus administration details.
 2. A confirmed response produces a reproducible non-binary score, explains
-   right/partial/wrong elements, and cites lecture-note page/line locations.
+   right/partial/wrong elements, and cites source page/line locations.
 3. An ambiguous handwritten response remains unscored until confirmation.
 4. A `too_hard` rating affects only the next difficulty decision, not the
    completed score.
 5. Missing or interrupted timing does not lower correctness or independently
    change difficulty.
-6. A wrong-course, syllabus, or stale-version passage blocks generation.
+6. A wrong-course, syllabus, or stale-version passage blocks generation; a
+   textbook passage may supplement but cannot override lecture notes.
 7. Refreshing/reconnecting restores the one active question without generating
    a duplicate.
 8. Question, response, result, rating, and adaptation appear in Activity log in
    order without leaking the answer before response closure.
-9. A concept without sufficient note support produces a structured failure and
+9. Two qualifying observations provisionally demonstrate a concept and skip its
+   remaining questions across sessions; the SQLite store preserves the progress.
+10. The assessment stops at 20 questions, and the cohort report updates
+    aggregate reinforcement counts without exposing student IDs.
+11. A concept without sufficient course-source support is marked unassessed and
    offers a safe fallback rather than using general model knowledge.
 
 ## 12. Open questions
@@ -559,15 +687,13 @@ private chain-of-thought, or unrestricted student artifacts.
    constrained action-card path through the existing port?
 2. Which component owns durable cross-question concept performance: Assessment
    session state or `LearnerState`?
-3. Is the question rating mandatory, skippable immediately, or skippable only
-   after a timeout?
-4. Who defines initial difficulty when there is no tutoring history?
-5. Which checker types are required for V1 open-ended mathematics, and when is
+3. Who defines initial difficulty when there is no tutoring history?
+4. Which checker types are required for V1 open-ended mathematics, and when is
    human review mandatory?
-6. Should source links be revealed immediately after each result or only after
+5. Should source links be revealed immediately after each result or only after
    the learner completes a retry?
-7. What minimum number/diversity of observations is required before an
+6. What minimum number/diversity of observations is required before an
    assessment summary may say more than `insufficient_evidence`?
-8. Which assessment records should be promoted into `interfaces.md` before
+7. Which assessment records should be promoted into `interfaces.md` before
    implementation begins?
 

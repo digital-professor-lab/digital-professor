@@ -29,5 +29,7 @@ os.environ.setdefault("DIGITAL_PROFESSOR_LOG_DIR", tempfile.mkdtemp(prefix="dp-t
 # Tests never read the developer's .env and never inherit a configured provider: a real key there would
 # send test turns to a paid model and make results depend on the machine.
 os.environ["DIGITAL_PROFESSOR_SKIP_DOTENV"] = "1"
+os.environ.pop("DP_ASSESSMENT_SEMANTIC_COVERAGE", None)
+os.environ.pop("DP_ASSESSMENT_SEMANTIC_GRADING", None)
 for _name in ("DIGITAL_PROFESSOR_PROVIDER", "DIGITAL_PROFESSOR_MODEL", "DIGITAL_PROFESSOR_BASE_URL"):
     os.environ.pop(_name, None)

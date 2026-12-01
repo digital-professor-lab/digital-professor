@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import json
 from pathlib import Path
 
@@ -83,6 +83,18 @@ def test_question_is_note_only_and_matches_json_schema(tmp_path: Path) -> None:
     Draft202012Validator(_schema("assessment-session.schema.json")).validate(
         _jsonable(started["session_record"])
     )
+
+
+def test_unrecognized_true_false_answer_is_not_credited_as_false(tmp_path: Path) -> None:
+    service, course_id = _service(tmp_path)
+    sid = service.start(course_id=course_id, concept="derivative", allowed_question_types=("true_false",))["assessment_session_id"]
+    state = service.sessions[sid]
+    question = state.active_question
+    assert question is not None
+    state.active_question = replace(question, answer_key={**question.answer_key, "correct_boolean": False})
+    result = service.submit_response(sid, "I do not know")
+    assert result["evaluation"]["correctness_score"] < 0.8
+    assert "No explicit true/false answer" in result["evaluation"]["feedback_latex"]
 
 
 def test_response_is_non_binary_then_rating_creates_one_next_question(tmp_path: Path) -> None:

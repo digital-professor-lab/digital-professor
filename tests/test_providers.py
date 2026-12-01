@@ -34,5 +34,7 @@ def test_no_temperature_is_sent_to_claude_models() -> None:
         provider = OpenAICompatibleProvider(ProviderConfiguration("x", model, None, "X_KEY", None, None))
         provider._client = lambda: client          # type: ignore[method-assign]
         provider.generate(system="s", messages=[{"role": "user", "content": "hi"}])
+    provider.generate_json(system="s", messages=[{"role": "user", "content": "return json"}])
     assert "temperature" not in sent[0] and sent[1]["temperature"] == 0.2
+    assert sent[2]["response_format"] == {"type": "json_object"}
     assert fixed_temperature("anthropic/claude-opus-5.5") and not fixed_temperature("deepseek-chat")

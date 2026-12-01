@@ -145,6 +145,7 @@ class GenerationResult:
     input_tokens: int | None
     output_tokens: int | None
     estimated_cost_usd: float | None = None
+    finish_reason: str | None = None
 
 
 class OpenAICompatibleProvider:
@@ -197,8 +198,25 @@ class OpenAICompatibleProvider:
             }
 
     def generate(self, *, system: str, messages: list[dict[str, str]]) -> GenerationResult:
+        return self._generate(system=system, messages=messages, json_mode=False)
+
+    def generate_json(
+        self, *, system: str, messages: list[dict[str, str]]
+    ) -> GenerationResult:
+        """Request a JSON-object response for structured generation tasks."""
+        return self._generate(system=system, messages=messages, json_mode=True)
+
+    def _generate(
+        self,
+        *,
+        system: str,
+        messages: list[dict[str, str]],
+        json_mode: bool,
+    ) -> GenerationResult:
         started = time.perf_counter()
         options: dict[str, Any] = {} if fixed_temperature(self.config.model) else {"temperature": 0.2}
+        if json_mode:
+            options["response_format"] = {"type": "json_object"}
         response = self._client().chat.completions.create(
             model=self.config.model,
             messages=[{"role": "system", "content": system}, *messages],
@@ -207,8 +225,9 @@ class OpenAICompatibleProvider:
         usage = response.usage
         input_tokens = getattr(usage, "prompt_tokens", None)
         output_tokens = getattr(usage, "completion_tokens", None)
+        choice = response.choices[0]
         return GenerationResult(
-            text=response.choices[0].message.content or "",
+            text=choice.message.content or "",
             model=self.config.model,
             latency_ms=round((time.perf_counter() - started) * 1000),
             input_tokens=input_tokens,
@@ -219,6 +238,7 @@ class OpenAICompatibleProvider:
                 self.config.input_cost_per_million,
                 self.config.output_cost_per_million,
             ),
+            finish_reason="refusal" if getattr(choice.message, "refusal", None) else getattr(choice, "finish_reason", None),
         )
 
 

@@ -21,6 +21,31 @@
     "session_id": {"type": "string", "minLength": 1},
     "user_id": {"type": "string", "minLength": 1},
     "completed_question_count": {"type": "integer", "minimum": 0},
+    "quiz_report": {
+      "description": "Cumulative course quiz at session closure, scoped to this student and bank. A session count is not a quiz grade.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["completed", "overall_score", "scored_question_count", "question_limit", "strengths", "needs_reinforcement", "mixed", "unassessed_concept_count", "single_observation_concept_count"],
+      "properties": {
+        "completed": {"type": "boolean"},
+        "overall_score": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "scored_question_count": {"type": "integer", "minimum": 0, "maximum": 20},
+        "question_limit": {"const": 20},
+        "strengths": {"type": "array", "items": {"type": "string"}},
+        "needs_reinforcement": {"type": "array", "items": {"type": "string"}},
+        "mixed": {"type": "array", "items": {"type": "string"}},
+        "unassessed_concept_count": {"type": "integer", "minimum": 0},
+        "single_observation_concept_count": {"type": "integer", "minimum": 0},
+        "direct_concept_count": {"type": "integer", "minimum": 0, "maximum": 20},
+        "covered_concept_count": {"type": "integer", "minimum": 0},
+        "additional_concepts": {"type": "array", "items": {"type": "string"}},
+        "first_positive_signals": {"type": "array", "items": {"type": "string"}},
+        "first_review_signals": {"type": "array", "items": {"type": "string"}}
+      },
+      "if": {"properties": {"completed": {"const": true}}},
+      "then": {"properties": {"overall_score": {"type": "number"}, "scored_question_count": {"const": 20}}},
+      "else": {"properties": {"overall_score": {"type": "null"}, "scored_question_count": {"maximum": 19}}}
+    },
     "question_results": {
       "type": "array",
       "items": {

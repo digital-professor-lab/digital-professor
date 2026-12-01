@@ -2,32 +2,38 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
+import hmac
 import html
 import logging
 import os
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_EXCEPTION
+from contextlib import asynccontextmanager
+from dataclasses import replace
 from pathlib import Path
+import re
+import threading
+import time
 from typing import Any, Literal
 
 _log = logging.getLogger(__name__)
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, Header, HTTPException, Response, UploadFile
 from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-<<<<<<< HEAD
-from dataclasses import replace
-
+from digital_professor.assessment import AssessmentError, AssessmentService
+from digital_professor.assessment.coverage import LocalCoverageChecker
+from digital_professor.assessment.semantic import LocalRubricGrader
+from digital_professor.assessment.store import SQLiteAssessmentStore
 from digital_professor.course_context.generator import (
     CourseContextGenerationError,
     CourseContextGenerator,
     validate_and_flag,
 )
-=======
-from digital_professor.assessment import AssessmentError, AssessmentService
->>>>>>> ec84103 (JDP-57: Add adaptive assessment module)
 from digital_professor.course_context.ingestion import (
     quick_document_type,
     CourseConsistencyError,
@@ -45,6 +51,11 @@ from digital_professor.providers import (
 )
 from digital_professor.runtime import DemoApplication
 from digital_professor.interaction import OpenAIHandwritingRecognizer
+from digital_professor.tavus_context import (
+    TavusContextError,
+    issue_tavus_context,
+    verify_tavus_context,
+)
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -85,7 +96,6 @@ class CourseNameRequest(BaseModel):
     course_name: str = Field(min_length=1, max_length=200)
 
 
-<<<<<<< HEAD
 class CourseContextFieldUpdate(BaseModel):
     entity: str
     id: str
@@ -95,13 +105,29 @@ class CourseContextFieldUpdate(BaseModel):
 
 class CourseContextUpdateRequest(BaseModel):
     updates: list[CourseContextFieldUpdate]
-=======
+
 class AssessmentStartRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     course_id: str = Field(min_length=1)
     concept: str = Field(min_length=1, max_length=300)
     question_types: list[Literal["multiple_choice", "true_false", "open_ended"]] = Field(min_length=1)
+    starting_difficulty: int = Field(default=2, ge=1, le=5)
+    tutoring_session_id: str | None = None
+    diagnostic_logging: bool = False
+
+
+class QuizStudentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    student_id: str = Field(
+        min_length=7,
+        max_length=80,
+        pattern=r"^(?:student|anon)-[A-Za-z0-9_.-]{2,72}$",
+    )
+
+
+class CourseAssessmentStartRequest(QuizStudentRequest):
     starting_difficulty: int = Field(default=2, ge=1, le=5)
     tutoring_session_id: str | None = None
     diagnostic_logging: bool = False
@@ -114,7 +140,22 @@ class AssessmentResponseRequest(BaseModel):
 class AssessmentRatingRequest(BaseModel):
     rating: Literal["too_easy", "just_right", "too_hard"]
     comment: str | None = Field(default=None, max_length=1000)
->>>>>>> ec84103 (JDP-57: Add adaptive assessment module)
+
+
+class TavusContextRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["tutoring", "assessment"]
+    session_id: str | None = Field(default=None, min_length=1, max_length=200)
+    assessment_id: str | None = Field(default=None, min_length=1, max_length=200)
+
+
+class TavusInternalTurnRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    context_token: str = Field(min_length=1, max_length=2048)
+    text: str = Field(min_length=1, max_length=10_000)
+    idempotency_key: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
 def _configured_provider(
@@ -136,8 +177,78 @@ def _configured_cc_generator(
     )
 
 
+def _assessment_context_speech(snapshot: dict[str, Any]) -> str | None:
+    if snapshot.get("retry_required"):
+        retry_prompt = snapshot.get("retry_prompt")
+        if isinstance(retry_prompt, str) and retry_prompt.strip():
+            return retry_prompt
+    if snapshot.get("status") == "awaiting_rating":
+        evaluation = snapshot.get("evaluation") or {}
+        feedback = evaluation.get("feedback_latex")
+        if isinstance(feedback, str) and feedback.strip():
+            return (
+                f"{feedback} "
+                "How did this question feel? Say too easy, just right, or too hard."
+            )
+    question = snapshot.get("question")
+    return _assessment_question_speech(question) if question else None
+
+
+def _quiz_conclusion_speech(result: dict[str, Any]) -> str:
+    report = result["course_progress"]["quiz_report"]
+    if report["completed"]:
+        text = f"Quiz complete. Your overall score is {report['overall_score'] * 100:.2f} out of 100."
+        return f"{text} Your strengths and areas to review are in your report."
+    return (
+        f"This session has ended with {report['scored_question_count']} of {report['question_limit']} questions scored. "
+        "Your progress is saved, but there is no final quiz score yet."
+    )
+
+
+def _assessment_question_speech(question: dict[str, Any]) -> str:
+    prompt = question.get("prompt_latex")
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise RuntimeError("Assessment returned no question prompt to present.")
+    parts = [f"Next question: {prompt}"]
+    for choice in question.get("choices", []):
+        if not isinstance(choice, dict):
+            continue
+        choice_id = choice.get("choice_id")
+        content = choice.get("content_latex")
+        if isinstance(choice_id, str) and isinstance(content, str):
+            parts.append(f"{choice_id}: {content}")
+    return " ".join(parts)
+
+
+def _assessment_rating_from_transcript(text: str) -> str | None:
+    normalized = " ".join(re.findall(r"[a-z]+", text.lower()))
+    phrases = {
+        "too_easy": ("too easy",),
+        "just_right": ("just right",),
+        "too_hard": ("too hard",),
+    }
+    matches = [
+        rating
+        for rating, options in phrases.items()
+        if any(re.search(rf"\b{re.escape(option)}\b", normalized) for option in options)
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
 def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
-    app = FastAPI(title="Digital Professor integrated demo", version="0.2.0")
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        try:
+            yield
+        finally:
+            await asyncio.to_thread(assessment.close)
+
+    app = FastAPI(title="Digital Professor integrated demo", version="0.2.0", lifespan=lifespan)
+    app.mount(
+        "/static",
+        StaticFiles(directory=Path(__file__).with_name("static")),
+        name="static",
+    )
     provider_config = ProviderConfiguration.from_environment()
     app.state.provider_config = provider_config
     app.state.handwriting_model = os.getenv(
@@ -145,21 +256,44 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
         os.getenv("OPENAI_HANDWRITING_MODEL", "gpt-4o-mini"),
     )
     app.state.runtime = runtime or DemoApplication(_configured_provider(provider_config))
-<<<<<<< HEAD
-    if runtime is None:
-        app.state.runtime.restore_courses()      # only with DP_KEEP_COURSES=1 (local development)
-=======
-    app.state.assessment = AssessmentService(
+    app.state.runtime.restore_courses()
+    app.state.tavus_contexts = {}
+    app.state.tavus_results = {}
+    app.state.tavus_turn_lock = threading.Lock()
+    app.state.assessment_store = SQLiteAssessmentStore(
+        os.getenv("DP_ASSESSMENT_DB", str(PROJECT_ROOT / ".cache" / "assessment.sqlite3"))
+    )
+    question_generation_provider = app.state.runtime.provider
+    if not isinstance(question_generation_provider, OpenAICompatibleProvider):
+        question_generation_provider = None
+    assessment = AssessmentService(
         app.state.runtime.courses,
         app.state.runtime.indexes,
         app.state.runtime.trace_store,
+        question_generation_provider=question_generation_provider,
+        assessment_store=app.state.assessment_store,
+        coverage_checker=LocalCoverageChecker("llama3.1:8b")
+        if os.getenv("DP_ASSESSMENT_SEMANTIC_COVERAGE") == "1" else None,
+        rubric_grader=LocalRubricGrader("llama3.1:8b")
+        if os.getenv("DP_ASSESSMENT_SEMANTIC_GRADING") == "1" else None,
     )
->>>>>>> ec84103 (JDP-57: Add adaptive assessment module)
+    app.state.assessment = assessment
     app.state.ingestion = DocumentIngestionService()
     app.state.cc_generator = _configured_cc_generator(provider_config)
     app.state.handwriting_recognizer = None
     app.state.pending_syllabus = None
     app.state.pending_notes = []
+
+    def course_response(
+        course, *, include_topics: bool = False, background_tasks: BackgroundTasks | None = None
+    ) -> dict[str, Any]:
+        result = _course_summary(course, include_topics=include_topics)
+        result["assessment_question_bank"] = (
+            app.state.assessment.prepare_question_bank(course.course_id, schedule=background_tasks.add_task)
+            if background_tasks is not None
+            else app.state.assessment.question_bank_status(course.course_id)
+        )
+        return result
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> str:
@@ -220,12 +354,196 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
             },
         }
 
+    @app.get("/api/tavus/config")
+    def tavus_config() -> dict[str, Any]:
+        deployment_id = os.getenv("TAVUS_DEPLOYMENT_ID", "").strip()
+        return {
+            "enabled": bool(deployment_id),
+            "deployment_id": deployment_id or None,
+        }
+
+    @app.post("/api/tavus/context")
+    def create_tavus_context(request: TavusContextRequest) -> dict[str, Any]:
+        if request.mode == "tutoring":
+            if not request.session_id or request.assessment_id is not None:
+                raise HTTPException(status_code=422, detail="A tutoring session ID is required.")
+            if request.session_id not in app.state.runtime.sessions:
+                raise HTTPException(status_code=404, detail="Tutoring session not found.")
+            target_id = request.session_id
+            initial_speech = next(
+                (
+                    item["content"]
+                    for item in reversed(app.state.runtime.sessions[target_id].transcript)
+                    if item.get("role") == "assistant" and item.get("content")
+                ),
+                None,
+            )
+        else:
+            if not request.assessment_id or request.session_id is not None:
+                raise HTTPException(status_code=422, detail="An assessment ID is required.")
+            state = app.state.assessment.sessions.get(request.assessment_id)
+            if state is None:
+                raise HTTPException(status_code=404, detail="Assessment session not found.")
+            if state.status not in {"active", "awaiting_rating"}:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Assessment is not accepting an avatar turn while {state.status}.",
+                )
+            target_id = request.assessment_id
+            snapshot = app.state.assessment.snapshot(target_id)
+            initial_speech = _assessment_context_speech(snapshot)
+
+        secret = os.getenv("DP_TAVUS_CONTEXT_SECRET", "")
+        try:
+            context_token, token_id, expires_at = issue_tavus_context(secret)
+        except TavusContextError as error:
+            raise HTTPException(status_code=503, detail=str(error)) from error
+
+        now = int(time.time())
+        expired = [
+            existing_id
+            for existing_id, grant in app.state.tavus_contexts.items()
+            if grant["expires_at"] <= now
+        ]
+        for existing_id in expired:
+            del app.state.tavus_contexts[existing_id]
+        app.state.tavus_contexts[token_id] = {
+            "mode": request.mode,
+            "target_id": target_id,
+            "expires_at": expires_at,
+        }
+        return {
+            "context": (
+                "DP_SESSION_CONTEXT_BEGIN "
+                f"{context_token} "
+                "DP_SESSION_CONTEXT_END"
+            ),
+            "custom_greeting": initial_speech,
+            "expires_at": expires_at,
+        }
+
+    @app.post("/api/tavus/internal-turn")
+    def handle_tavus_turn(
+        request: TavusInternalTurnRequest,
+        x_dp_internal_key: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        expected_key = os.getenv("DP_TAVUS_INTERNAL_API_KEY", "")
+        if not expected_key:
+            raise HTTPException(status_code=503, detail="Tavus backend authentication is not configured.")
+        if not x_dp_internal_key or not hmac.compare_digest(x_dp_internal_key, expected_key):
+            raise HTTPException(status_code=401, detail="Unauthorized.")
+
+        secret = os.getenv("DP_TAVUS_CONTEXT_SECRET", "")
+        try:
+            claims = verify_tavus_context(request.context_token, secret)
+        except TavusContextError as error:
+            raise HTTPException(status_code=401, detail="Invalid or expired Tavus session context.") from error
+        grant = app.state.tavus_contexts.get(claims["token_id"])
+        if not grant or grant["expires_at"] != claims["expires_at"]:
+            raise HTTPException(status_code=401, detail="Tavus session context is no longer active.")
+
+        with app.state.tavus_turn_lock:
+            now = int(time.time())
+            expired_results = [
+                key
+                for key, cached in app.state.tavus_results.items()
+                if cached["expires_at"] <= now
+            ]
+            for key in expired_results:
+                del app.state.tavus_results[key]
+            cached = app.state.tavus_results.get(request.idempotency_key)
+            if cached:
+                return cached["response"]
+
+            try:
+                if grant["mode"] == "tutoring":
+                    result = app.state.runtime.run_turn(grant["target_id"], request.text)
+                    response = {"text": result["message"]}
+                else:
+                    assessment_id = grant["target_id"]
+                    assessment_state = app.state.assessment.sessions.get(assessment_id)
+                    if assessment_state is None:
+                        raise HTTPException(status_code=404, detail="Assessment session not found.")
+                    if assessment_state.status == "active":
+                        result = app.state.assessment.submit_response(assessment_id, request.text)
+                        if result.get("assessment_complete"):
+                            speech = _quiz_conclusion_speech(result)
+                            if result.get("final_feedback"):
+                                speech = f"{result['final_feedback']} {speech}"
+                            response = {"text": speech}
+                        elif result.get("retry_required"):
+                            retry_prompt = result.get("retry_prompt")
+                            if not isinstance(retry_prompt, str) or not retry_prompt.strip():
+                                raise RuntimeError("Assessment returned no retry guidance to present.")
+                            response = {"text": retry_prompt}
+                        elif result.get("retry_limit_reached"):
+                            final_feedback = result.get("final_feedback")
+                            if not isinstance(final_feedback, str) or not final_feedback.strip():
+                                raise RuntimeError("Assessment returned no final feedback to present.")
+                            response = {"text": f"{final_feedback} {_assessment_question_speech(result['question'])}"}
+                        else:
+                            feedback = result["evaluation"].get("feedback_latex")
+                            if not isinstance(feedback, str) or not feedback.strip():
+                                raise RuntimeError("Assessment returned no feedback to present.")
+                            response = {
+                                "text": (
+                                    f"{feedback} "
+                                    "How did this question feel? Say too easy, just right, or too hard."
+                                )
+                            }
+                    elif assessment_state.status == "awaiting_rating":
+                        rating = _assessment_rating_from_transcript(request.text)
+                        if rating is None:
+                            response = {
+                                "text": (
+                                    "Please say too easy, just right, or too hard, "
+                                    "or choose a rating in the assessment panel."
+                                )
+                            }
+                        else:
+                            result = app.state.assessment.rate_and_continue(
+                                assessment_id, rating=rating
+                            )
+                            if result.get("assessment_complete"):
+                                response = {"text": _quiz_conclusion_speech(result)}
+                            else:
+                                response = {
+                                    "text": _assessment_question_speech(result["question"])
+                                }
+                    else:
+                        raise HTTPException(
+                            status_code=409,
+                            detail=(
+                                "Assessment is not accepting a response while "
+                                f"{assessment_state.status}."
+                            ),
+                        )
+            except LookupError as error:
+                raise HTTPException(status_code=404, detail=str(error)) from error
+            except AssessmentError as error:
+                if error.code != "open_grade_unavailable":
+                    raise HTTPException(
+                        status_code=error.status_code, detail={"code": error.code, "message": str(error)}
+                    ) from error
+                response = {"text": str(error), "error_code": error.code}
+            except (RuntimeError, ValueError) as error:
+                raise HTTPException(status_code=502, detail=str(error)) from error
+
+            app.state.tavus_results[request.idempotency_key] = {
+                "response": response,
+                "expires_at": now + 1800,
+            }
+            if len(app.state.tavus_results) > 512:
+                del app.state.tavus_results[next(iter(app.state.tavus_results))]
+            return response
+
     @app.post("/api/provider/test")
     def test_provider() -> dict[str, Any]:
         provider = OpenAICompatibleProvider(app.state.provider_config)
         result = provider.test_connection()
         if result["ok"]:
             app.state.runtime.provider = provider
+            app.state.assessment.question_generation_provider = provider
         return result
 
     @app.get("/api/provider/catalog")
@@ -251,6 +569,7 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
         app.state.handwriting_model = request.handwriting_model
         app.state.handwriting_recognizer = None
         app.state.runtime.provider = _configured_provider(config)
+        app.state.assessment.question_generation_provider = app.state.runtime.provider
         return {
             "ok": True,
             "message": "Runtime provider settings updated. The API key remains server-side.",
@@ -267,7 +586,7 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
 
     @app.get("/api/courses")
     def list_courses() -> list[dict[str, Any]]:
-        return [_course_summary(course) for course in app.state.runtime.courses.values()]
+        return [course_response(course) for course in app.state.runtime.courses.values()]
 
     @app.post("/api/course-setup/syllabus")
     async def upload_syllabus(file: UploadFile = File(...)) -> dict[str, Any]:
@@ -312,7 +631,7 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
         }
 
     @app.post("/api/course-setup/publish")
-    def prepare_course(confirm_course_mismatch: bool = False) -> dict[str, Any]:
+    def prepare_course(background_tasks: BackgroundTasks, confirm_course_mismatch: bool = False) -> dict[str, Any]:
         if app.state.pending_syllabus is None:
             raise HTTPException(status_code=422, detail="Upload a syllabus first.")
         if not app.state.pending_notes:
@@ -381,10 +700,10 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
         workspace = _with_consistency(workspace, consistency)
 
         app.state.runtime.publish_course(workspace)
-        return _course_summary(workspace)
+        return course_response(workspace, background_tasks=background_tasks)
 
     @app.post("/api/courses")
-    async def ingest_course(files: list[UploadFile] = File(...)) -> dict[str, Any]:
+    async def ingest_course(background_tasks: BackgroundTasks, files: list[UploadFile] = File(...)) -> dict[str, Any]:
         uploads = [
             SourceUpload(
                 filename=file.filename or "upload",
@@ -422,14 +741,14 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
         workspace = replace(workspace, course_context=cc, course_context_status=cc_status, course_context_review=cc_review)
         workspace = _with_consistency(workspace, consistency)
         app.state.runtime.publish_course(workspace)
-        return _course_summary(workspace)
+        return course_response(workspace, background_tasks=background_tasks)
 
     @app.get("/api/courses/{course_id}")
     def get_course(course_id: str) -> dict[str, Any]:
         course = app.state.runtime.courses.get(course_id)
         if course is None:
             raise HTTPException(status_code=404, detail="Course not found")
-        return _course_summary(course, include_topics=True)
+        return course_response(course, include_topics=True)
 
     @app.patch("/api/courses/{course_id}")
     def rename_course(course_id: str, request: CourseNameRequest) -> dict[str, Any]:
@@ -439,7 +758,7 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail=str(error)) from error
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
-        return _course_summary(course, include_topics=True)
+        return course_response(course, include_topics=True)
 
     @app.get("/api/courses/{course_id}/course-context")
     def get_course_context(course_id: str) -> dict[str, Any]:
@@ -456,7 +775,7 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
 
     @app.patch("/api/courses/{course_id}/course-context")
     def update_course_context(
-        course_id: str, request: CourseContextUpdateRequest
+        course_id: str, request: CourseContextUpdateRequest, background_tasks: BackgroundTasks
     ) -> dict[str, Any]:
         try:
             updates = [u.model_dump() for u in request.updates]
@@ -469,7 +788,77 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
             "course_context": course.course_context,
             "status": course.course_context_status,
             "review": course.course_context_review,
+            "assessment_question_bank": app.state.assessment.prepare_question_bank(
+                course_id, schedule=background_tasks.add_task
+            ),
         }
+
+    @app.get("/api/courses/{course_id}/assessment-bank")
+    def get_assessment_bank_status(course_id: str) -> dict[str, Any]:
+        try:
+            return app.state.assessment.question_bank_status(course_id)
+        except AssessmentError as error:
+            raise HTTPException(
+                status_code=error.status_code,
+                detail={"code": error.code, "message": str(error)},
+            ) from error
+
+    @app.post("/api/courses/{course_id}/assessment-bank")
+    def generate_assessment_bank(
+        course_id: str, background_tasks: BackgroundTasks, response: Response, background: bool = False
+    ) -> dict[str, Any]:
+        try:
+            bank = app.state.assessment.prepare_question_bank(
+                course_id, schedule=background_tasks.add_task if background else None
+            )
+            if bank["status"] == "generating":
+                response.status_code = 202
+            return bank
+        except AssessmentError as error:
+            raise HTTPException(
+                status_code=error.status_code,
+                detail={"code": error.code, "message": str(error)},
+            ) from error
+
+    @app.get("/api/courses/{course_id}/assessment-cohort")
+    def get_assessment_cohort(course_id: str) -> dict[str, Any]:
+        try:
+            return app.state.assessment.cohort_summary(course_id)
+        except AssessmentError as error:
+            raise HTTPException(
+                status_code=error.status_code,
+                detail={"code": error.code, "message": str(error)},
+            ) from error
+
+    @app.post("/api/courses/{course_id}/assessment-report")
+    def get_student_quiz_report(course_id: str, request: QuizStudentRequest, response: Response) -> dict[str, Any]:
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return app.state.assessment.student_course_progress(course_id, request.student_id)
+        except AssessmentError as error:
+            raise HTTPException(
+                status_code=error.status_code, detail={"code": error.code, "message": str(error)}
+            ) from error
+
+    @app.post("/api/courses/{course_id}/assessments")
+    def start_course_assessment(
+        course_id: str, request: CourseAssessmentStartRequest
+    ) -> dict[str, Any]:
+        history = _tutoring_history(app.state.runtime, request.tutoring_session_id)
+        try:
+            return app.state.assessment.start_course_assessment(
+                course_id=course_id,
+                student_id=request.student_id,
+                starting_difficulty=request.starting_difficulty,
+                diagnostic_logging=request.diagnostic_logging,
+                tutoring_history_signal=history,
+                linked_tutoring_session_id=request.tutoring_session_id,
+            )
+        except AssessmentError as error:
+            raise HTTPException(
+                status_code=error.status_code,
+                detail={"code": error.code, "message": str(error)},
+            ) from error
 
     @app.get(
         "/api/courses/{course_id}/sources/{document_id}", response_class=HTMLResponse
@@ -568,6 +957,16 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
     def get_assessment(assessment_id: str) -> dict[str, Any]:
         try:
             return app.state.assessment.snapshot(assessment_id)
+        except AssessmentError as error:
+            raise HTTPException(
+                status_code=error.status_code,
+                detail={"code": error.code, "message": str(error)},
+            ) from error
+
+    @app.get("/api/assessments/{assessment_id}/course-progress")
+    def get_assessment_course_progress(assessment_id: str) -> dict[str, Any]:
+        try:
+            return app.state.assessment.course_progress(assessment_id)
         except AssessmentError as error:
             raise HTTPException(
                 status_code=error.status_code,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from threading import RLock
 from typing import Any
 
 
@@ -33,6 +34,15 @@ class AssessmentQuestion:
     retrieval_snapshot_id: str
     expected_time_ms: int | None
     presented_at: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class AdditionalCoverage:
+    concept_id: str
+    evidence_id: str
+    passage_id: str
+    student_span: tuple[int, int]
+    source_span: tuple[int, int]
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,6 +163,9 @@ class AssessmentSessionState:
     tutoring_history_signal: dict[str, Any]
     linked_tutoring_session_id: str | None = None
     active_question: AssessmentQuestion | None = None
+    active_attempt_count: int = 0
+    answer_processing: bool = False
+    active_retry_prompt: str | None = None
     completed_questions: list[AssessmentQuestion] = field(default_factory=list)
     evaluations: list[AssessmentEvaluation] = field(default_factory=list)
     ratings: list[QuestionRating] = field(default_factory=list)
@@ -161,4 +174,13 @@ class AssessmentSessionState:
     activity: list[dict[str, Any]] = field(default_factory=list)
     status: str = "ready"
     question_number: int = 0
+    course_wide: bool = False
+    question_queue: list[AssessmentQuestion] = field(default_factory=list)
+    course_concepts: tuple[tuple[str, str], ...] = ()
+    concept_scopes: dict[str, str] = field(default_factory=dict)
+    update_lock: RLock = field(default_factory=RLock, repr=False, compare=False)
+    question_bank_source_version: str | None = None
+    mastered_concepts: set[str] = field(default_factory=set)
+    skipped_question_ids: list[str] = field(default_factory=list)
+    final_summary: dict[str, Any] | None = None
 

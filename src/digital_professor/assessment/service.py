@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import asdict, replace
 from datetime import datetime, timezone
+import hashlib
+import logging
 import re
+from threading import Lock
 from typing import Any, Protocol
 from uuid import uuid4
 
@@ -14,7 +19,10 @@ from digital_professor.interaction import InMemoryArtifactStore, StudentEvidence
 from digital_professor.interaction.models import StudentEvidence, TypedSubmissionInput
 from digital_professor.retrieval.index import CourseRetrievalIndex, RetrievedPassage
 
+from .coverage import CoverageTarget, LocalCoverageChecker, has_explanation
+from .semantic import LocalRubricGrader, SemanticCheckError
 from .models import (
+    AdditionalCoverage,
     AssessmentEngineHandoff,
     AssessmentEvaluation,
     AssessmentQuestion,
@@ -23,11 +31,26 @@ from .models import (
     QuestionRating,
 )
 from .ports import AssessmentTutoringEnginePort
+from .mastery import QUIZ_QUESTION_LIMIT, evidence_status, final_quiz_score, is_provisionally_mastered
+from .question_bank import (
+    QUESTION_TYPES as BANK_QUESTION_TYPES,
+    QuestionBankGenerationError,
+    QuestionGenerationProvider,
+    build_question_bank,
+    course_source_version,
+)
+from .store import QuestionNotPending, SQLiteAssessmentStore
 
 
 QUESTION_TYPES = {"multiple_choice", "true_false", "open_ended"}
 RATINGS = {"too_easy", "just_right", "too_hard"}
 NOTE_TYPES = frozenset({"lecture_notes"})
+MAX_QUESTIONS_PER_CONCEPT = 3
+MAX_QUESTIONS_PER_ASSESSMENT = QUIZ_QUESTION_LIMIT
+MAX_ATTEMPTS_PER_QUESTION = 3
+RETRY_SCORE_THRESHOLD = 0.8
+MAX_PENDING_COVERAGE = 20
+_log = logging.getLogger(__name__)
 
 
 def _now() -> str:
@@ -61,6 +84,10 @@ class AssessmentService:
         trace_store: TraceStore,
         *,
         tutoring_engine_port: AssessmentTutoringEnginePort | None = None,
+        question_generation_provider: QuestionGenerationProvider | None = None,
+        assessment_store: SQLiteAssessmentStore | None = None,
+        coverage_checker: LocalCoverageChecker | None = None,
+        rubric_grader: LocalRubricGrader | None = None,
         clock: Callable[[], str] = _now,
         id_factory: Callable[[str], str] = _new_id,
     ) -> None:
@@ -68,10 +95,473 @@ class AssessmentService:
         self.indexes = indexes
         self.trace_store = trace_store
         self.tutoring_engine_port = tutoring_engine_port
+        self.question_generation_provider = question_generation_provider
+        self.assessment_store = assessment_store
+        self.coverage_checker = coverage_checker
+        self.rubric_grader = rubric_grader
         self._clock = clock
         self._id = id_factory
         self.sessions: dict[str, AssessmentSessionState] = {}
         self._evidence_pipeline = StudentEvidencePipeline(InMemoryArtifactStore())
+        self._bank_lock = Lock()
+        self._bank_jobs: dict[tuple[str, str], int] = {}
+        self._coverage_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="quiz-coverage")
+        self._coverage_lock = Lock()
+        self._coverage_pending: dict[str, tuple[str, str, str]] = {}
+        self._coverage_notices: dict[tuple[str, str, str], str] = {}
+
+    def close(self) -> None:
+        self._coverage_worker.shutdown(wait=True)
+
+    def prepare_question_bank(
+        self, course_id: str, *, schedule: Callable[[Callable[[], None]], None] | None = None
+    ) -> dict[str, Any]:
+        course = self.courses.get(course_id)
+        if course is None:
+            raise AssessmentError("course_not_found", f"Published course not found: {course_id}", status_code=404)
+        version = course_source_version(course)
+        key = (course_id, version)
+        with self._bank_lock:
+            status = self._bank_status(course, version)
+            if status["status"] not in {"not_generated", "failed"}:
+                return status
+            provider = self.question_generation_provider
+            store = self.assessment_store
+            assert provider is not None and store is not None
+            self._bank_jobs[key] = status["completed_concepts"]
+            pending = self._bank_status(course, version)
+
+        def progress(completed: int) -> None:
+            with self._bank_lock:
+                self._bank_jobs[key] = completed
+
+        def generate() -> None:
+            try:
+                try:
+                    bank = build_question_bank(
+                        course, CourseRetrievalIndex(course), provider, on_progress=progress, checkpoint_store=store
+                    )
+                except QuestionBankGenerationError as error:
+                    failure = str(error)
+                except Exception:
+                    _log.exception("Assessment question-bank generation failed for course %s", course_id)
+                    failure = "Question-bank generation failed. Verify the configured provider and retry."
+                else:
+                    store.save_question_bank(
+                        course_id=course_id, source_version=version, bank=bank,
+                        status="ready_with_gaps" if bank["unsupported_concepts"] else "ready",
+                        generated_at=bank["generated_at"],
+                    )
+                    return
+                store.save_question_bank(
+                    course_id=course_id, source_version=version, status="failed",
+                    generated_at=self._clock(), error_message=failure,
+                )
+            finally:
+                with self._bank_lock:
+                    del self._bank_jobs[key]
+
+        if schedule is not None:
+            schedule(generate)
+            return pending
+        generate()
+        with self._bank_lock:
+            return self._bank_status(course, version)
+
+    def question_bank_status(self, course_id: str) -> dict[str, Any]:
+        course = self.courses.get(course_id)
+        if course is None:
+            raise AssessmentError("course_not_found", f"Published course not found: {course_id}", status_code=404)
+        with self._bank_lock:
+            return self._bank_status(course, course_source_version(course))
+
+    def _bank_status(self, course: CourseWorkspace, version: str) -> dict[str, Any]:
+        empty = {"source_version": version, "question_count": 0}
+        if self.assessment_store is None:
+            return {**empty, "status": "storage_unavailable"}
+        if course.course_context is None:
+            return {**empty, "status": "course_context_required"}
+        if course.course_context_status not in {"reviewed", "validated"}:
+            return {**empty, "status": "awaiting_course_context_review"}
+        completed = self._bank_jobs.get((course.course_id, version))
+        if completed is not None:
+            return {
+                **empty, "status": "generating", "completed_concepts": completed,
+                "total_concepts": len(_course_concepts(course)),
+            }
+        stored = self.assessment_store.question_bank_status(course.course_id, version)
+        if stored["status"] in {"ready", "ready_with_gaps"}:
+            return {**stored, "source_version": version}
+        saved = {
+            **empty,
+            "completed_concepts": self.assessment_store.bank_checkpoint_count(course.course_id, version),
+            "total_concepts": len(_course_concepts(course)),
+        }
+        if self.question_generation_provider is None:
+            return {**saved, "status": "provider_required"}
+        if stored["status"] == "failed":
+            return {**stored, **saved}
+        return {**saved, "status": "not_generated"}
+
+    def cohort_summary(self, course_id: str) -> dict[str, Any]:
+        course = self.courses.get(course_id)
+        if course is None:
+            raise AssessmentError("course_not_found", f"Published course not found: {course_id}", status_code=404)
+        concepts = dict(_course_concepts(course))
+        if self.assessment_store is None:
+            return {
+                "course_id": course_id,
+                "student_count": 0,
+                "concepts": [],
+                "status": "storage_unavailable",
+            }
+        source_version = course_source_version(course)
+        summary = self.assessment_store.cohort_summary(
+            course_id=course_id,
+            source_version=source_version,
+            concepts=concepts,
+        )
+        bank = self.assessment_store.load_question_bank(course_id, source_version)
+        bank_concepts = {
+            item["concept_id"]: item.get("status", "unsupported")
+            for item in (bank or {}).get("concepts", [])
+            if isinstance(item, dict) and isinstance(item.get("concept_id"), str)
+        }
+        bank_status = self.question_bank_status(course_id)
+        summary["assessment_question_bank"] = bank_status
+        for item in summary["concepts"]:
+            item["assessment_status"] = bank_concepts.get(
+                item["concept_id"], bank_status["status"]
+            )
+        return summary
+
+    def student_course_progress(
+        self, course_id: str, student_id: str, *, source_version: str | None = None
+    ) -> dict[str, Any]:
+        course = self.courses.get(course_id)
+        if course is None:
+            raise AssessmentError("course_not_found", f"Published course not found: {course_id}", status_code=404)
+        if self.assessment_store is None:
+            return {
+                "course_id": course_id,
+                "status": "storage_unavailable",
+                "concepts": [],
+            }
+        version = source_version or course_source_version(course)
+        bank = self.assessment_store.load_question_bank(course_id, version)
+        if bank is None:
+            status = self.assessment_store.question_bank_status(course_id, version)
+            return {
+                "course_id": course_id,
+                "source_version": version,
+                "status": status["status"],
+                "concepts": [],
+            }
+
+        scope = (course_id, version, student_id)
+        # Read job state before SQLite: if a commit races this report, it either
+        # contains that commit or still tells the client to refresh.
+        with self._coverage_lock:
+            pending = sum(key == scope for key in self._coverage_pending.values())
+            notice = self._coverage_notices.get(scope)
+        progress = self.assessment_store.student_progress(
+            course_id=course_id,
+            source_version=version,
+            student_id=student_id,
+        )
+        bank_concepts = {
+            item["concept_id"]: item
+            for item in bank.get("concepts", [])
+            if isinstance(item, dict) and isinstance(item.get("concept_id"), str)
+        }
+        questions_by_concept: dict[str, list[dict[str, Any]]] = {}
+        for item in bank.get("questions", []):
+            if isinstance(item, dict) and isinstance(item.get("concept_id"), str):
+                questions_by_concept.setdefault(item["concept_id"], []).append(item)
+
+        report = []
+        for concept_id, bank_concept in bank_concepts.items():
+            concept_name = bank_concept["concept_name"]
+            evidence = progress.get(concept_id, {})
+            scores = evidence.get("scores", [])
+            asked_ids = evidence.get("asked_question_ids", set())
+            additional = evidence.get("additional_evidence")
+            if additional:
+                ref = next((r for q in questions_by_concept.get(concept_id, []) for r in q["grounding_refs"]
+                            if r["passage_id"] == additional["passage_id"]), None)
+                if ref:
+                    additional = {**additional, "citation": {
+                        k: ref[k] for k in ("filename", "page_number", "line_start", "line_end", "highlight_url")
+                    }}
+            supported = bank_concept.get("status") == "supported"
+            status = evidence_status(scores) if supported else "unsupported"
+            remaining_ids = [
+                item["question_id"]
+                for item in questions_by_concept.get(concept_id, [])
+                if item["question_id"] not in asked_ids
+            ]
+            mastered = is_provisionally_mastered(scores) and supported
+            report.append(
+                {
+                    "concept_id": concept_id,
+                    "concept_name": concept_name,
+                    "evidence_status": status,
+                    "observation_count": len(scores),
+                    "answered_question_count": len(scores),
+                    "presented_without_score_count": max(0, len(asked_ids) - len(scores)),
+                    "average_score": round(sum(scores) / len(scores), 4) if scores else None,
+                    "score_range": {
+                        "minimum": min(scores),
+                        "maximum": max(scores),
+                    }
+                    if scores
+                    else None,
+                    "question_count": len(questions_by_concept.get(concept_id, [])),
+                    "asked_question_count": len(asked_ids),
+                    "remaining_question_count": 0 if mastered or additional else len(remaining_ids),
+                    "skipped_as_mastered_count": len(remaining_ids) if mastered else 0,
+                    "additional_evidence": additional,
+                }
+            )
+        scores = [score for item in progress.values() for score in item["scores"]]
+        grade = final_quiz_score(scores)
+        direct = sum(bool(item["observation_count"]) for item in report)
+        also_explained = [item["concept_name"] for item in report if item["additional_evidence"] and not item["observation_count"]]
+
+        def names_with(label: str) -> list[str]:
+            return [item["concept_name"] for item in report if item["evidence_status"] == label]
+
+        return {
+            "course_id": course_id,
+            "source_version": version,
+            "student_id": student_id,
+            "status": "ready",
+            "question_limit_per_concept": MAX_QUESTIONS_PER_CONCEPT,
+            "question_limit_per_assessment": MAX_QUESTIONS_PER_ASSESSMENT,
+            "quiz_report": {
+                "completed": grade is not None, "overall_score": grade,
+                "scored_question_count": len(scores), "question_limit": QUIZ_QUESTION_LIMIT,
+                "strengths": names_with("consistently_demonstrated"),
+                "needs_reinforcement": names_with("needs_reinforcement"), "mixed": names_with("mixed"),
+                "direct_concept_count": direct, "additional_concepts": also_explained,
+                "covered_concept_count": direct + len(also_explained),
+                "unassessed_concept_count": len(report) - direct - len(also_explained),
+                "single_observation_concept_count": sum(item["observation_count"] == 1 for item in report),
+                "first_positive_signals": [c["concept_name"] for c in report if c["observation_count"] == 1 and c["average_score"] >= RETRY_SCORE_THRESHOLD],
+                "first_review_signals": [c["concept_name"] for c in report if c["observation_count"] == 1 and c["average_score"] < RETRY_SCORE_THRESHOLD],
+            },
+            "semantic_coverage_enabled": self.coverage_checker is not None,
+            "semantic_grading_enabled": self.rubric_grader is not None,
+            "coverage_pending_count": pending,
+            "coverage_notice": notice,
+            "all_supported_concepts_demonstrated": all(
+                item["evidence_status"] in {"consistently_demonstrated", "unsupported"}
+                for item in report
+            ),
+            "concepts": report,
+            "limitations": [
+                "Provisional mastery requires at least two observations, an average score of 0.80, and no score below 0.65.",
+                "Unsupported or unasked concepts are not treated as mastered.",
+            ],
+        }
+
+    def course_progress(self, assessment_id: str) -> dict[str, Any]:
+        state = self._state(assessment_id)
+        if not state.course_wide or state.question_bank_source_version is None:
+            raise AssessmentError(
+                "course_progress_unavailable",
+                "Course-wide progress is available only for adaptive course assessments.",
+                status_code=409,
+            )
+        return self.student_course_progress(
+            state.course_id,
+            state.user_id,
+            source_version=state.question_bank_source_version,
+        )
+
+    def start_course_assessment(
+        self,
+        *,
+        course_id: str,
+        student_id: str,
+        starting_difficulty: int = 2,
+        diagnostic_logging: bool = False,
+        tutoring_history_signal: dict[str, Any] | None = None,
+        linked_tutoring_session_id: str | None = None,
+    ) -> dict[str, Any]:
+        course = self.courses.get(course_id)
+        if course is None or course_id not in self.indexes:
+            raise AssessmentError("course_not_found", f"Published course not found: {course_id}", status_code=404)
+        if not 1 <= starting_difficulty <= 5:
+            raise AssessmentError("invalid_difficulty", "Starting difficulty must be between 1 and 5.")
+        clean_student_id = student_id.strip()
+        if not re.fullmatch(
+            r"(?:student|anon)-[A-Za-z0-9_.-]{2,72}", clean_student_id
+        ):
+            raise AssessmentError(
+                "invalid_student_id",
+                "Use a pseudonymous ID such as student-4f82a1 or anon-7ac391; do not use a name or email.",
+            )
+        if self.assessment_store is None:
+            raise AssessmentError(
+                "assessment_storage_unavailable",
+                "Adaptive assessments require the local SQLite assessment store.",
+                status_code=503,
+            )
+
+        source_version = course_source_version(course)
+        bank = self.assessment_store.load_question_bank(course_id, source_version)
+        if bank is None or course.course_context_status not in {"reviewed", "validated"}:
+            bank_status = self.question_bank_status(course_id)
+            messages = {
+                "generating": "The assessment question bank is being generated. Wait until it is ready.",
+                "provider_required": "Configure a DP model provider, then generate the course question bank.",
+                "awaiting_course_context_review": "Review and approve Course Context before generating questions.",
+                "course_context_required": "Course Context is required before generating questions.",
+            }
+            message = messages.get(
+                bank_status["status"],
+                bank_status.get("error")
+                or "Generate or repair the course question bank before starting an assessment.",
+            )
+            raise AssessmentError(
+                "question_bank_unavailable",
+                message,
+                status_code=409,
+            )
+
+        student_progress = self.assessment_store.student_progress(
+            course_id=course_id,
+            source_version=source_version,
+            student_id=clean_student_id,
+        )
+        if sum(len(item["scores"]) for item in student_progress.values()) >= QUIZ_QUESTION_LIMIT:
+            return {
+                "assessment_session_id": None, "course_id": course_id, "status": "complete",
+                "assessment_complete": True, "question": None, "summary": None,
+                "course_progress": self.student_course_progress(course_id, clean_student_id, source_version=source_version),
+            }
+        mastered = {
+            concept_id
+            for concept_id, evidence in student_progress.items()
+            if is_provisionally_mastered(evidence["scores"])
+        }
+        concepts = _course_concepts(course)
+        assessment_id = self._id("assessment")
+        versions = sorted(
+            {
+                document.content_version
+                for document in course.documents
+                if document.document_type in {"lecture_notes", "textbook"}
+            }
+        )
+        state = AssessmentSessionState(
+            assessment_session_id=assessment_id,
+            course_id=course_id,
+            session_id=assessment_id,
+            user_id=clean_student_id,
+            created_at=self._clock(),
+            correlation_id=self._id("correlation"),
+            allowed_question_types=tuple(BANK_QUESTION_TYPES),
+            target_concept="course-wide",
+            current_difficulty=starting_difficulty,
+            course_context_version="+".join(versions),
+            retrieval_snapshot_id=f"assessment-bank-{source_version[:16]}",
+            diagnostic_logging=diagnostic_logging,
+            tutoring_history_signal=tutoring_history_signal or {
+                "summary_ref": None,
+                "prerequisite_gap_active": None,
+                "recent_help_level": None,
+            },
+            linked_tutoring_session_id=linked_tutoring_session_id,
+            course_wide=True,
+            course_concepts=concepts,
+            concept_scopes={
+                c["id"]: c["summary"] for c in (course.course_context or {}).get("Concept", [])
+                if isinstance(c, dict) and isinstance(c.get("id"), str) and isinstance(c.get("summary"), str)
+            },
+            question_bank_source_version=source_version,
+            mastered_concepts=mastered,
+        )
+        question_counts: dict[str, int] = {}
+        previously_asked = {
+            concept_id: evidence["asked_question_ids"]
+            for concept_id, evidence in student_progress.items()
+        }
+        for item in bank.get("questions", []):
+            concept_id = item.get("concept_id")
+            question_id = item.get("question_id")
+            if not isinstance(concept_id, str) or not isinstance(question_id, str):
+                continue
+            count = question_counts.get(concept_id, 0)
+            if (
+                count >= MAX_QUESTIONS_PER_CONCEPT
+                or concept_id in mastered
+                or question_id in previously_asked.get(concept_id, set())
+            ):
+                if concept_id in mastered and question_id not in previously_asked.get(concept_id, set()):
+                    state.skipped_question_ids.append(question_id)
+                continue
+            question_counts[concept_id] = count + 1
+            state.question_queue.append(self._question_from_bank(item, state))
+
+        self.sessions[assessment_id] = state
+        self._event(
+            state,
+            "assessment_started",
+            {
+                "course_wide": True,
+                "student_id": clean_student_id,
+                "question_limit": MAX_QUESTIONS_PER_ASSESSMENT,
+                "remaining_question_count": len(state.question_queue),
+                "mastered_concepts": sorted(mastered),
+                "skipped_mastered_question_count": len(state.skipped_question_ids),
+            },
+        )
+        question = self._next_course_question(state)
+        if question is None:
+            summary = self.end(assessment_id)
+            return {
+                "assessment_session_id": assessment_id,
+                "course_id": course_id,
+                "status": state.status,
+                "question": None,
+                "assessment_complete": True,
+                "summary": summary,
+                "course_progress": self.course_progress(assessment_id),
+            }
+        return self.snapshot(assessment_id, include_restricted=False, question=question)
+
+    def _question_from_bank(
+        self, item: dict[str, Any], state: AssessmentSessionState
+    ) -> AssessmentQuestion:
+        question_id = self._id("assessment-question")
+        return AssessmentQuestion(
+            record_id=question_id,
+            record_type="AssessmentQuestion",
+            schema_version="0.1",
+            created_at=self._clock(),
+            producer="assessment",
+            status="validated",
+            correlation_id=state.correlation_id,
+            assessment_question_id=question_id,
+            assessment_session_id=state.assessment_session_id,
+            question_id=item["question_id"],
+            attempt_id=self._id("attempt"),
+            course_id=state.course_id,
+            concept_ids=(item["concept_id"],),
+            objective_ids=tuple(item["objective_ids"]),
+            difficulty_level=item["difficulty_level"],
+            question_type=item["question_type"],
+            prompt_latex=item["prompt_latex"],
+            choices=tuple(item["choices"]),
+            answer_key=item["answer_key"],
+            rubric=item["rubric"],
+            grounding_refs=tuple(item["grounding_refs"]),
+            content_versions=tuple(item["content_versions"]),
+            retrieval_snapshot_id=state.retrieval_snapshot_id,
+            expected_time_ms=item["expected_time_ms"],
+        )
 
     def start(
         self,
@@ -133,15 +623,53 @@ class AssessmentService:
         question = self._generate_next_question(state)
         return self.snapshot(assessment_id, include_restricted=False, question=question)
 
-    def submit_response(self, assessment_id: str, response: str) -> dict[str, Any]:
+    def _quiz_already_submitted(self, state: AssessmentSessionState) -> bool:
+        return bool(
+            state.course_wide and self.assessment_store and state.question_bank_source_version
+            and self.assessment_store.quiz_completed(state.course_id, state.question_bank_source_version, state.user_id)
+        )
+
+    def _finished_quiz_result(self, state: AssessmentSessionState) -> dict[str, Any]:
+        assessment_id = state.assessment_session_id
+        return {
+            "assessment_session_id": assessment_id, "status": "complete", "assessment_complete": True,
+            "question": None, "summary": self.end(assessment_id), "course_progress": self.course_progress(assessment_id),
+        }
+
+    @contextmanager
+    def _updating_session(self, assessment_id: str) -> Iterator[AssessmentSessionState]:
         state = self._state(assessment_id)
+        if not state.update_lock.acquire(blocking=False):
+            raise AssessmentError("response_in_progress", "Wait for the current assessment response to finish.", status_code=409)
+        try:
+            yield state
+        finally:
+            state.update_lock.release()
+
+    def submit_response(self, assessment_id: str, response: str) -> dict[str, Any]:
+        with self._updating_session(assessment_id) as state:
+            state.answer_processing = True
+            try:
+                return self._submit_response(state, response)
+            finally:
+                state.answer_processing = False
+
+    def _submit_response(self, state: AssessmentSessionState, response: str) -> dict[str, Any]:
+        assessment_id = state.assessment_session_id
+        if self._quiz_already_submitted(state):
+            return self._finished_quiz_result(state)
         question = state.active_question
         if question is None or state.status != "active":
             raise AssessmentError("no_active_question", "There is no active assessment question.", status_code=409)
         clean_response = response.strip()
         if not clean_response:
             raise AssessmentError("response_required", "Enter a response before submitting.")
-        turn_id = f"assessment-turn-{state.question_number}"
+        attempt_number = state.active_attempt_count + 1 if state.course_wide else 1
+        turn_id = (
+            f"assessment-turn-{state.question_number}-attempt-{attempt_number}"
+            if state.course_wide
+            else f"assessment-turn-{state.question_number}"
+        )
         request = TypedSubmissionInput(
             user_id=state.user_id,
             course_id=state.course_id,
@@ -150,23 +678,31 @@ class AssessmentService:
             question_id=question.question_id,
             attempt_id=question.attempt_id,
             submitted_text=response,
-            evidence_kind="initial_attempt",
+            evidence_kind="initial_attempt" if attempt_number == 1 else "revision",
             consent_flags={"diagnostic_logging": state.diagnostic_logging},
         )
         submission = self._evidence_pipeline.capture_typed_submission(request)
         evidence = self._evidence_pipeline.build_student_evidence(submission, request)
         response_time_ms, timing_quality = _elapsed(question.presented_at, self._clock())
         evaluation = self._evaluate(state, question, evidence, response_time_ms, timing_quality)
-        state.active_question = replace(question, status="evaluated")
-        state.evaluations.append(evaluation)
-        state.status = "awaiting_rating"
+        needs_retry = (
+            state.course_wide
+            and evaluation.correctness_score is not None
+            and evaluation.correctness_score < RETRY_SCORE_THRESHOLD
+        )
+        if state.course_wide:
+            state.active_attempt_count = attempt_number
         self._event(
             state,
             "assessment_response_received",
             {
                 "question_id": question.assessment_question_id,
+                "attempt_id": question.attempt_id,
+                "attempt_number": attempt_number,
+                "turn_id": turn_id,
                 "submission_id": submission.submission_id,
                 "evidence_id": evidence.evidence_id,
+                "evidence_kind": request.evidence_kind,
                 "preserved_input": response,
                 "response_time_ms": response_time_ms,
                 "timing_quality": timing_quality,
@@ -177,15 +713,194 @@ class AssessmentService:
             "assessment_evaluated",
             {
                 "question_id": question.assessment_question_id,
+                "attempt_number": attempt_number,
                 "evaluation": _evaluation_dict(evaluation),
             },
         )
-        return {
+
+        if needs_retry and attempt_number < MAX_ATTEMPTS_PER_QUESTION:
+            retry_prompt = self._retry_guidance(question, evaluation, attempt_number)
+            state.active_retry_prompt = retry_prompt
+            state.active_question = replace(
+                question,
+                status="active",
+                attempt_id=self._id("attempt"),
+                presented_at=self._clock(),
+            )
+            state.status = "active"
+            self._event(
+                state,
+                "assessment_retry_guidance_presented",
+                {
+                    "question_id": question.assessment_question_id,
+                    "attempt_number": attempt_number,
+                    "max_attempts": MAX_ATTEMPTS_PER_QUESTION,
+                    "retry_prompt": retry_prompt,
+                },
+            )
+            return {
+                "assessment_session_id": assessment_id,
+                "status": state.status,
+                "evaluation": _evaluation_dict(evaluation),
+                "retry_required": True,
+                "retry_prompt": retry_prompt,
+                "attempt_number": attempt_number,
+                "max_attempts": MAX_ATTEMPTS_PER_QUESTION,
+                "question": _public_question(state.active_question),
+                "question_number": state.question_number,
+                "question_limit": MAX_QUESTIONS_PER_ASSESSMENT,
+                "course_progress": self.course_progress(assessment_id),
+            }
+
+        scored_count = 0
+        if state.course_wide:
+            scored_count = self._record_course_observation(state, question, evaluation)
+            if scored_count is None:
+                # Another open session scored the twentieth question first.
+                return self._finished_quiz_result(state)
+        state.evaluations.append(evaluation)
+        state.active_question = replace(question, status="evaluated")
+        if needs_retry or scored_count == QUIZ_QUESTION_LIMIT:
+            state.completed_questions.append(replace(question, status="closed"))
+            state.active_question = None
+            state.active_retry_prompt = None
+            state.status = "ready"
+            result: dict[str, Any] = {}
+            if needs_retry:
+                final_feedback = self._retry_limit_feedback(question)
+                result.update({
+                    "retry_limit_reached": True,
+                    "attempt_number": attempt_number,
+                    "max_attempts": MAX_ATTEMPTS_PER_QUESTION,
+                    "final_feedback": final_feedback,
+                })
+                self._event(state, "assessment_retry_limit_reached", {
+                    **result, "question_id": question.assessment_question_id,
+                    "correctness_score": evaluation.correctness_score,
+                })
+            next_question = None if scored_count == QUIZ_QUESTION_LIMIT else self._next_course_question(state)
+            result.update({
+                "assessment_session_id": assessment_id,
+                "evaluation": _evaluation_dict(evaluation),
+                "question": _public_question(next_question),
+                "question_number": state.question_number,
+                "question_limit": MAX_QUESTIONS_PER_ASSESSMENT,
+                "assessment_complete": next_question is None,
+            })
+            if next_question is None:
+                result["summary"] = self.end(assessment_id)
+            result["status"] = state.status
+            result["course_progress"] = self.course_progress(assessment_id)
+            return result
+
+        state.active_retry_prompt = None
+        state.status = "awaiting_rating"
+        result = {
             "assessment_session_id": assessment_id,
             "status": state.status,
             "evaluation": _evaluation_dict(evaluation),
             "rating_options": ["too_easy", "just_right", "too_hard"],
         }
+        if state.course_wide:
+            result["question_number"] = state.question_number
+            result["question_limit"] = MAX_QUESTIONS_PER_ASSESSMENT
+            result["course_progress"] = self.course_progress(assessment_id)
+        return result
+
+    def _retry_guidance(
+        self,
+        question: AssessmentQuestion,
+        evaluation: AssessmentEvaluation,
+        attempt_number: int,
+    ) -> str:
+        weakest_dimension = min(
+            evaluation.dimension_results,
+            key=lambda item: item.get("earned", 1.0),
+            default={},
+        ).get("dimension")
+        focus = {
+            "concept": "the central idea",
+            "method": "why or when the method applies",
+            "execution": "the reasoning step",
+            "communication": "how the evidence supports your explanation",
+        }.get(weakest_dimension, "the course evidence")
+
+        if question.question_type == "multiple_choice":
+            if attempt_number == 1:
+                prompt = (
+                    "Re-read the cited course passage and identify its main claim. "
+                    "Which option is fully supported by that evidence?"
+                )
+            else:
+                prompt = (
+                    "Compare each option with the exact wording of the cited passage. "
+                    "Rule out choices that add claims the source does not support."
+                )
+        elif question.question_type == "true_false":
+            prompt = (
+                "Break the statement into its key claim and compare it with the cited "
+                "passage. Is the claim accurate as written?"
+            )
+        elif evaluation.omitted_elements:
+            prompt = (
+                "Your explanation is missing one or more key ideas. Revisit the cited "
+                "passage and explain the relationship or condition in your own words."
+            )
+        else:
+            prompt = (
+                "Revisit the cited passage and walk through the reasoning step by step, "
+                "connecting it to the question."
+            )
+
+        remaining = MAX_ATTEMPTS_PER_QUESTION - attempt_number
+        retry_label = "retry remains" if remaining == 1 else "retries remain"
+        return (
+            f"Let's focus on {focus}. {prompt} "
+            f"This was attempt {attempt_number} of {MAX_ATTEMPTS_PER_QUESTION}; "
+            f"{remaining} {retry_label}."
+        )
+
+    def _retry_limit_feedback(self, question: AssessmentQuestion) -> str:
+        answer = question.answer_key
+        if question.question_type == "multiple_choice":
+            correct_ids = answer.get("correct_choice_ids", [])
+            choices = {item["choice_id"]: item["content_latex"] for item in question.choices}
+            supported_answers = [
+                f"{choice_id}: {choices[choice_id]}"
+                for choice_id in correct_ids
+                if choice_id in choices
+            ]
+            if supported_answers:
+                return (
+                    "Three attempts used. The course-supported answer is "
+                    + "; ".join(supported_answers)
+                    + "."
+                )
+        elif question.question_type == "true_false":
+            correct_boolean = answer.get("correct_boolean")
+            if isinstance(correct_boolean, bool):
+                return (
+                    "Three attempts used. According to the cited course passage, "
+                    f"the statement is {str(correct_boolean).lower()}."
+                )
+        else:
+            expected_answer = answer.get("expected_answer_latex")
+            if isinstance(expected_answer, str) and expected_answer.strip():
+                return (
+                    "Three attempts used. A course-grounded answer is: "
+                    f"{expected_answer}"
+                )
+            required_elements = answer.get("required_elements", [])
+            if required_elements:
+                return (
+                    "Three attempts used. A complete answer should include: "
+                    + ", ".join(str(item) for item in required_elements)
+                    + "."
+                )
+        return (
+            "Three attempts used. Review the cited course passages for the "
+            "supported answer before moving on."
+        )
 
     def rate_and_continue(
         self,
@@ -194,7 +909,15 @@ class AssessmentService:
         rating: str,
         comment: str | None = None,
     ) -> dict[str, Any]:
-        state = self._state(assessment_id)
+        with self._updating_session(assessment_id) as state:
+            return self._rate_and_continue(state, rating, comment)
+
+    def _rate_and_continue(
+        self, state: AssessmentSessionState, rating: str, comment: str | None
+    ) -> dict[str, Any]:
+        assessment_id = state.assessment_session_id
+        if self._quiz_already_submitted(state):
+            return self._finished_quiz_result(state)
         if state.status != "awaiting_rating" or not state.evaluations or state.active_question is None:
             raise AssessmentError("rating_not_expected", "A question result must be awaiting a rating.", status_code=409)
         if rating not in RATINGS:
@@ -224,6 +947,8 @@ class AssessmentService:
         state.difficulty_decisions.append(decision)
         state.completed_questions.append(replace(question, status="closed"))
         state.active_question = None
+        state.active_attempt_count = 0
+        state.active_retry_prompt = None
         state.current_difficulty = decision.next_level
         state.status = "ready"
         self._event(state, "assessment_rating_recorded", {"rating": asdict(rating_record)})
@@ -231,14 +956,33 @@ class AssessmentService:
         engine_handoff = self._handoff_to_tutoring_engine(
             state, question, evaluation, rating_record, decision
         )
-        next_question = self._generate_next_question(state)
-        return {
+        next_question = (
+            self._next_course_question(state)
+            if state.course_wide
+            else self._generate_next_question(state)
+        )
+        result = {
             "assessment_session_id": assessment_id,
             "difficulty_decision": asdict(decision),
             "question": _public_question(next_question),
             "tutoring_engine_handoff": engine_handoff,
             "status": state.status,
         }
+        if state.course_wide:
+            result["question_number"] = state.question_number
+            result["question_limit"] = QUIZ_QUESTION_LIMIT
+            result["course_progress"] = self.course_progress(assessment_id)
+            if next_question is None:
+                result.update(
+                    {
+                        "assessment_complete": True,
+                        "summary": self.end(assessment_id),
+                        "status": state.status,
+                    }
+                )
+            else:
+                result["assessment_complete"] = False
+        return result
 
     def snapshot(
         self,
@@ -256,17 +1000,38 @@ class AssessmentService:
             "current_difficulty": state.current_difficulty,
             "target_concept": state.target_concept,
             "completed_question_count": len(state.completed_questions),
+            "question_number": state.question_number,
+            "question_limit": MAX_QUESTIONS_PER_ASSESSMENT if state.course_wide else None,
+            "course_wide": state.course_wide,
             "question": _public_question(active) if active else None,
+            "retry_required": state.active_retry_prompt is not None,
+            "retry_prompt": state.active_retry_prompt,
+            "answer_processing": state.answer_processing,
+            "attempt_number": max(1, state.active_attempt_count),
+            "max_attempts": MAX_ATTEMPTS_PER_QUESTION if state.course_wide else 1,
             "evaluation": _evaluation_dict(state.evaluations[-1]) if state.status == "awaiting_rating" and state.evaluations else None,
+            "summary": state.final_summary,
             "session_record": self._session_record(state),
         }
+        if state.course_wide:
+            result["course_progress"] = self.course_progress(assessment_id)
         if include_restricted and active:
             result["restricted_question"] = asdict(active)
         return result
 
     def end(self, assessment_id: str) -> dict[str, Any]:
-        state = self._state(assessment_id)
+        with self._updating_session(assessment_id) as state:
+            return self._end(state)
+
+    def _end(self, state: AssessmentSessionState) -> dict[str, Any]:
+        assessment_id = state.assessment_session_id
+        if state.final_summary is not None:
+            return state.final_summary
+        if state.active_question is not None and state.status == "awaiting_rating":
+            state.completed_questions.append(replace(state.active_question, status="closed"))
         state.active_question = None
+        state.active_attempt_count = 0
+        state.active_retry_prompt = None
         state.status = "complete"
         scores = [
             value.correctness_score
@@ -274,11 +1039,13 @@ class AssessmentService:
             if value.correctness_score is not None
         ]
         enough = bool(state.completed_questions)
+        quiz_report = self.course_progress(assessment_id)["quiz_report"] if state.course_wide else None
         summary_id = self._id("assessment-summary")
         question_results = []
+        ratings = {item.assessment_question_id: item for item in state.ratings}
         for index, question in enumerate(state.completed_questions):
             evaluation = state.evaluations[index]
-            rating = state.ratings[index] if index < len(state.ratings) else None
+            rating = ratings.get(question.assessment_question_id)
             question_results.append(
                 {
                     "assessment_question_id": question.assessment_question_id,
@@ -290,7 +1057,39 @@ class AssessmentService:
                 }
             )
         concept_evidence = []
-        if enough:
+        if enough and state.course_wide:
+            grouped: dict[str, list[tuple[AssessmentQuestion, AssessmentEvaluation]]] = {}
+            for question, evaluation in zip(
+                state.completed_questions, state.evaluations, strict=False
+            ):
+                for concept_id in question.concept_ids:
+                    grouped.setdefault(concept_id, []).append((question, evaluation))
+            for concept_id, observations in grouped.items():
+                concept_scores = [
+                    item.correctness_score
+                    for _, item in observations
+                    if item.correctness_score is not None
+                ]
+                concept_evidence.append(
+                    {
+                        "concept_id": concept_id,
+                        "assessment_question_ids": [
+                            question.assessment_question_id for question, _ in observations
+                        ],
+                        "observation_count": len(observations),
+                        "evidence_status": evidence_status(concept_scores),
+                        "score_range": {
+                            "minimum": min(concept_scores),
+                            "maximum": max(concept_scores),
+                        }
+                        if concept_scores
+                        else None,
+                        "limitations": [
+                            "This is assessment evidence, not a certified mastery determination."
+                        ],
+                    }
+                )
+        elif enough:
             concept_evidence.append(
                 {
                     "concept_id": state.target_concept,
@@ -316,7 +1115,13 @@ class AssessmentService:
             "schema_version": "0.1",
             "created_at": self._clock(),
             "producer": "assessment",
-            "status": "completed" if enough else "insufficient_evidence",
+            "status": (
+                "insufficient_evidence"
+                if not enough
+                else "partial"
+                if quiz_report is not None and not quiz_report["completed"]
+                else "completed"
+            ),
             "correlation_id": state.correlation_id,
             "assessment_summary_id": summary_id,
             "assessment_session_id": state.assessment_session_id,
@@ -328,27 +1133,264 @@ class AssessmentService:
             "concept_evidence": concept_evidence,
             "difficulty_history": [
                 {
-                    "assessment_question_id": question.assessment_question_id,
+                    "assessment_question_id": decision.assessment_question_id,
                     "difficulty_decision_id": decision.difficulty_decision_id,
                     "presented_level": decision.previous_level,
                     "next_level": decision.next_level,
                 }
-                for question, decision in zip(
-                    state.completed_questions, state.difficulty_decisions, strict=False
-                )
+                for decision in state.difficulty_decisions
             ],
             "content_versions": state.course_context_version.split("+"),
             "retrieval_snapshot_id": state.retrieval_snapshot_id,
             "limitations": [
-                "V1 uses deterministic term matching and does not certify mastery."
+                "Scores are provisional evidence from the frozen quiz rubric, not a certification of mastery."
             ],
             "summary_policy_version": "assessment-summary@0.1",
         }
+        if quiz_report is not None:
+            summary["quiz_report"] = quiz_report
+        state.final_summary = summary
         self._event(state, "assessment_completed", {"summary": summary})
         return summary
 
     def activity(self, assessment_id: str) -> list[dict[str, Any]]:
         return list(self._state(assessment_id).activity)
+
+    def _record_course_observation(
+        self,
+        state: AssessmentSessionState,
+        question: AssessmentQuestion,
+        evaluation: AssessmentEvaluation,
+    ) -> int | None:
+        if self.assessment_store is None or state.question_bank_source_version is None:
+            raise AssessmentError(
+                "assessment_storage_unavailable",
+                "The student response could not be saved to course progress.",
+                status_code=503,
+            )
+        if evaluation.correctness_score is None:
+            self._event(
+                state,
+                "assessment_observation_not_recorded",
+                {"reason": "evaluation_has_no_correctness_score"},
+            )
+            return 0
+        concept_id = question.concept_ids[0]
+        try:
+            count = self.assessment_store.record_observation(
+                evaluation_id=evaluation.evaluation_id,
+                assessment_id=state.assessment_session_id,
+                course_id=state.course_id,
+                source_version=state.question_bank_source_version,
+                student_id=state.user_id,
+                concept_id=concept_id,
+                question_id=question.question_id,
+                score=evaluation.correctness_score,
+                created_at=evaluation.created_at,
+            )
+        except QuestionNotPending as error:
+            raise AssessmentError("question_not_pending", str(error), status_code=409) from error
+        if count is None:
+            return None
+        progress = self.assessment_store.student_progress(
+            course_id=state.course_id,
+            source_version=state.question_bank_source_version,
+            student_id=state.user_id,
+        )
+        self._schedule_additional_coverage(state, question, evaluation.evaluation_id, progress)
+        scores = progress.get(concept_id, {}).get("scores", [])
+        if is_provisionally_mastered(scores) and concept_id not in state.mastered_concepts:
+            state.mastered_concepts.add(concept_id)
+            skipped = [
+                item.question_id
+                for item in state.question_queue
+                if concept_id in item.concept_ids
+            ]
+            state.question_queue = [
+                item
+                for item in state.question_queue
+                if concept_id not in item.concept_ids
+            ]
+            state.skipped_question_ids.extend(skipped)
+            self._event(
+                state,
+                "assessment_mastery_skip_applied",
+                {
+                    "concept_id": concept_id,
+                    "evidence_status": evidence_status(scores),
+                    "observation_count": len(scores),
+                    "skipped_question_ids": skipped,
+                },
+            )
+        return count
+
+    def _schedule_additional_coverage(
+        self, state: AssessmentSessionState, question: AssessmentQuestion,
+        evaluation_id: str, already_seen: dict[str, dict[str, Any]],
+    ) -> None:
+        checker, store = self.coverage_checker, self.assessment_store
+        if checker is None or store is None or state.question_bank_source_version is None:
+            return
+        # Capture the resolved item's inputs now. The worker must not read or
+        # mutate the active question, attempt counter, or changing question queue.
+        attempts = {
+            event["details"]["evidence_id"]: event["details"]["preserved_input"]
+            for event in state.activity if event["event"] == "assessment_response_received"
+            and event["details"]["question_id"] == question.assessment_question_id
+        }
+        if not any(has_explanation(text) for text in attempts.values()):
+            return
+        remaining = tuple(state.question_queue)
+        if not remaining:
+            return
+        names, scopes = dict(state.course_concepts), dict(state.concept_scopes)
+        used_names = {names[cid].casefold() for cid in already_seen if cid in names}
+        key = (state.course_id, state.question_bank_source_version, state.user_id)
+
+        def unverified(reason: str) -> None:
+            notice = f"{reason} No additional topic was skipped for this answer; its grade is unchanged."
+            with self._coverage_lock:
+                self._coverage_notices[key] = notice
+            self._event(state, "assessment_additional_coverage_unverified", {
+                "question_id": question.question_id, "evaluation_id": evaluation_id, "notice": notice,
+            })
+
+        def verify() -> list[AdditionalCoverage]:
+            passages: dict[str, dict[str, dict[str, Any]]] = {}
+            for item in remaining:
+                cid = item.concept_ids[0]
+                if names[cid].casefold() in used_names:
+                    continue
+                refs = passages.setdefault(cid, {})
+                for ref in item.grounding_refs:
+                    if ref["source_type"] in {"lecture_notes", "textbook"} and ref.get("text"):
+                        refs.setdefault(ref["passage_id"], ref)
+            targets = []
+            for cid, refs in passages.items():
+                if refs:
+                    notes = {pid: r["text"] for pid, r in refs.items() if r["source_type"] == "lecture_notes"}
+                    texts = notes or {pid: r["text"] for pid, r in refs.items()}
+                    targets.append(CoverageTarget(cid, names[cid], scopes.get(cid, ""), texts))
+            matches = checker.check(question, names[question.concept_ids[0]], attempts, targets)
+            return store.record_verified_coverage(evaluation_id, matches) if matches else []
+
+        def finished(future: Future[list[AdditionalCoverage]]) -> None:
+            try:
+                error = future.exception()
+                if error is not None:
+                    _log.warning("Additional coverage check failed for %s (%s)", evaluation_id, type(error).__name__)
+                    unverified(str(error) if isinstance(error, SemanticCheckError) else "Additional verification failed.")
+                elif verified := future.result():
+                    self._event(state, "assessment_additional_coverage_verified", {
+                        "question_id": question.question_id, "evaluation_id": evaluation_id,
+                        "concepts": [asdict(match) for match in verified], "verification_policy": "local-semantic-coverage@1",
+                    })
+            finally:
+                with self._coverage_lock:
+                    self._coverage_pending.pop(evaluation_id, None)
+
+        with self._coverage_lock:
+            full = len(self._coverage_pending) >= MAX_PENDING_COVERAGE
+            if not full:
+                self._coverage_pending[evaluation_id] = key
+                self._coverage_notices.pop(key, None)
+        if full:
+            unverified("The local coverage queue is full.")
+            return
+        try:
+            self._coverage_worker.submit(verify).add_done_callback(finished)
+        except RuntimeError as error:
+            with self._coverage_lock:
+                self._coverage_pending.pop(evaluation_id, None)
+            _log.warning("Could not schedule additional coverage for %s: %s", evaluation_id, error)
+            unverified("The local coverage worker is not running.")
+
+    def _next_course_question(
+        self, state: AssessmentSessionState
+    ) -> AssessmentQuestion | None:
+        if state.active_question is not None:
+            raise AssessmentError(
+                "active_question_exists",
+                "Complete the active question before generating another.",
+                status_code=409,
+            )
+        state.active_attempt_count = 0
+        state.active_retry_prompt = None
+        if state.question_number >= MAX_QUESTIONS_PER_ASSESSMENT:
+            state.status = "complete"
+            return None
+
+        while state.question_queue:
+            if self.assessment_store is None or state.question_bank_source_version is None:
+                raise AssessmentError("assessment_storage_unavailable", "Cannot reserve a quiz question.", status_code=503)
+            student_progress = self.assessment_store.student_progress(
+                course_id=state.course_id,
+                source_version=state.question_bank_source_version,
+                student_id=state.user_id,
+            )
+            scored = sum(len(item["scores"]) for item in student_progress.values())
+            if scored >= QUIZ_QUESTION_LIMIT:
+                state.status = "complete"
+                return None
+            state.mastered_concepts.update(cid for cid, p in student_progress.items() if is_provisionally_mastered(p["scores"]))
+            excluded = state.mastered_concepts | {cid for cid, p in student_progress.items() if p.get("additional_evidence")}
+            asked = {qid for p in student_progress.values() for qid in p["asked_question_ids"]}
+            state.question_queue = [q for q in state.question_queue if q.concept_ids[0] not in excluded and q.question_id not in asked]
+            if not state.question_queue:
+                break
+
+            names = {cid: name.casefold() for cid, name in state.course_concepts}
+            used_names = {names[cid] for cid in student_progress if cid in names}
+            candidates = {q.concept_ids[0] for q in state.question_queue}
+
+            def priority(cid: str) -> tuple[int, bool, int, bytes]:
+                p = student_progress.get(cid, {})
+                seed = f"{state.question_bank_source_version}:{state.user_id}:{cid}"
+                return (len(p.get("scores", [])), names[cid] in used_names, len(p.get("asked_question_ids", ())),
+                        hashlib.sha256(seed.encode()).digest())
+
+            concept_id = min(candidates, key=priority)
+            template = min(
+                (q for q in state.question_queue if q.concept_ids[0] == concept_id),
+                key=lambda q: (abs(q.difficulty_level - state.current_difficulty), q.difficulty_level),
+            )
+            reserved = self.assessment_store.record_question_asked(
+                course_id=state.course_id,
+                source_version=state.question_bank_source_version,
+                student_id=state.user_id,
+                concept_id=concept_id,
+                question_id=template.question_id,
+                assessment_id=state.assessment_session_id,
+                created_at=self._clock(),
+                expected_presentations=None if concept_id in student_progress else 0,
+            )
+            if not reserved:
+                # Another session reserved this topic or finalized evidence. Re-rank
+                # from persistent state rather than taking the next item in file order.
+                continue
+            state.question_queue.remove(template)
+            state.question_number = scored + 1
+            state.target_concept = concept_id
+            state.current_difficulty = template.difficulty_level
+            state.active_question = replace(
+                template,
+                status="active",
+                presented_at=self._clock(),
+            )
+            state.status = "active"
+            self._event(
+                state,
+                "assessment_question_presented",
+                {
+                    "question": _public_question(state.active_question),
+                    "question_number": state.question_number,
+                    "question_limit": MAX_QUESTIONS_PER_ASSESSMENT,
+                },
+            )
+            return state.active_question
+
+        state.status = "complete"
+        return None
 
     def _generate_next_question(self, state: AssessmentSessionState) -> AssessmentQuestion:
         if state.active_question is not None:
@@ -489,21 +1531,47 @@ class AssessmentService:
         response = evidence.confirmed_content or ""
         normalized = response.strip().lower()
         answer = question.answer_key
+        source_label = (
+            "course material"
+            if any(ref.get("source_type") == "textbook" for ref in question.grounding_refs)
+            else "lecture notes"
+        )
+        semantic = state.course_wide and question.question_type == "open_ended" and self.rubric_grader is not None
         if question.question_type == "true_false":
             expected = bool(answer["correct_boolean"])
-            observed = normalized in {"true", "t", "yes"}
-            base = 1.0 if observed == expected else 0.0
-            correct = ("The truth value matches the lecture notes.",) if base == 1 else ()
-            incorrect = () if base == 1 else ("The selected truth value does not match the lecture notes.",)
+            values_bool = {"true": True, "t": True, "yes": True, "false": False, "f": False, "no": False}
+            choice = _stated_choice(normalized, tuple(values_bool))
+            observed = values_bool.get(choice) if choice is not None else None
+            base = 1.0 if observed is not None and observed == expected else 0.0
+            correct = (f"The truth value matches the {source_label}.",) if base == 1 else ()
+            incorrect = () if base == 1 else (f"The selected truth value does not match the {source_label}.",)
+            if observed is None:
+                incorrect = ("No explicit true/false answer was identified.",)
             partial: tuple[str, ...] = ()
             omitted: tuple[str, ...] = ()
         elif question.question_type == "multiple_choice":
             correct_ids = {value.lower() for value in answer["correct_choice_ids"]}
-            base = 1.0 if normalized in correct_ids else 0.0
-            correct = ("The selected option matches the note-grounded answer.",) if base == 1 else ()
-            incorrect = () if base == 1 else ("The selected option is not the note-grounded answer.",)
+            choice = _stated_choice(normalized, tuple(c["choice_id"].lower() for c in question.choices))
+            base = 1.0 if choice in correct_ids else 0.0
+            correct = ("The selected option matches the course-grounded answer.",) if base == 1 else ()
+            incorrect = () if base == 1 else ("The selected option is not the course-grounded answer.",)
             partial = ()
             omitted = ()
+        elif semantic and self.rubric_grader is not None:
+            try:
+                judgment = self.rubric_grader.grade(
+                    question, response, state.concept_scopes.get(question.concept_ids[0], "")
+                )
+            except SemanticCheckError as error:
+                self._event(state, "assessment_grade_unavailable", {
+                    "question_id": question.assessment_question_id, "reason": str(error),
+                })
+                raise AssessmentError(
+                    "open_grade_unavailable", f"{error} No grade or attempt was recorded. You can retry the same answer.",
+                    status_code=503,
+                ) from error
+            base = judgment.score
+            correct, partial, incorrect, omitted = judgment.correct, judgment.partial, judgment.incorrect, judgment.omitted
         else:
             required = [term.lower() for term in answer.get("required_elements", [])]
             matched = [term for term in required if re.search(rf"\b{re.escape(term)}\b", normalized)]
@@ -511,17 +1579,12 @@ class AssessmentService:
             correct = tuple(f"Included the key idea: {term}." for term in matched)
             missing = [term for term in required if term not in matched]
             incorrect = ()
-            partial = ("The response contains some, but not all, note-grounded elements.",) if 0 < base < 1 else ()
-            omitted = tuple(f"Missing the note-grounded element: {term}." for term in missing)
-        communication = min(1.0, len(response.split()) / 20) if question.question_type == "open_ended" else 1.0
-        method = base if question.question_type == "open_ended" else base
-        execution = base
-        values = {
-            "concept": base,
-            "method": method,
-            "execution": execution,
-            "communication": communication,
-        }
+            partial = ("The response contains some, but not all, course-grounded elements.",) if 0 < base < 1 else ()
+            omitted = tuple(f"Missing the course-grounded element: {term}." for term in missing)
+        communication = 1.0
+        if question.question_type == "open_ended":
+            communication = base if semantic else min(1.0, len(response.split()) / 20)
+        values = {"concept": base, "method": base, "execution": base, "communication": communication}
         results: list[dict[str, Any]] = []
         total = 0.0
         for dimension in question.rubric["dimensions"]:
@@ -542,11 +1605,11 @@ class AssessmentService:
             )
         score = round(total, 4)
         if score >= 0.8:
-            summary = "Your response is well supported by the lecture notes."
+            summary = f"Your response is well supported by the {source_label}."
         elif score >= 0.5:
             summary = "Your response is partially correct; review the missing elements below."
         else:
-            summary = "Your response needs revision using the cited lecture-note passage."
+            summary = f"Your response needs revision using the cited {source_label} passage."
         feedback = (
             f"{summary} Score: {score:.2f}. "
             + " ".join((*correct, *partial, *incorrect, *omitted))
@@ -576,7 +1639,9 @@ class AssessmentService:
             response_time_ms=response_time_ms,
             timing_quality=timing_quality,
             review_status="not_required",
-            limitations=("V1 local evaluation uses frozen rubric term matching; model/math-checker review is not yet enabled.",),
+            limitations=(("Local semantic comparison of the frozen rubric, not a formal mathematical proof."
+                          if semantic else "Local deterministic evaluation against the frozen answer key."),),
+            evaluator_version="local-semantic-rubric@1" if semantic else "assessment-evaluator@0.1",
         )
         return replace(evaluation, evaluation_id=evaluation.record_id)
 
@@ -736,7 +1801,11 @@ class AssessmentService:
             "allowed_question_types": list(state.allowed_question_types),
             "target_scope": {
                 "scope_type": "concepts",
-                "concept_ids": [state.target_concept],
+                "concept_ids": (
+                    [concept_id for concept_id, _ in state.course_concepts]
+                    if state.course_wide
+                    else [state.target_concept]
+                ),
                 "objective_ids": [],
             },
             "current_difficulty": state.current_difficulty,
@@ -748,7 +1817,9 @@ class AssessmentService:
             ],
             "course_context_version": state.course_context_version,
             "retrieval_snapshot_id": state.retrieval_snapshot_id,
-            "question_count_goal": None,
+            "question_count_goal": (
+                MAX_QUESTIONS_PER_ASSESSMENT if state.course_wide else None
+            ),
             "paused_reason": None,
         }
 
@@ -763,6 +1834,23 @@ class AssessmentService:
         }
         state.activity.append(row)
         self.trace_store.write(state.session_id, row)
+
+
+def _stated_choice(text: str, labels: tuple[str, ...]) -> str | None:
+    """Keep the explicit selection when a typed or spoken answer also gives a reason."""
+    alternatives = "|".join(re.escape(label) for label in sorted(labels, key=len, reverse=True))
+    match = re.fullmatch(
+        rf"(?:i think\s+)?(?:(?:the (?:correct )?answer is|it is|it's|i choose|i pick)\s+)?"
+        rf"(?:(?:option|choice)\s+)?({alternatives})"
+        r"(?:\s*$|\s*[,.:;!?，。；：！？-]\s*(.*)|\s+((?:because|since)\b.*))",
+        text, re.DOTALL,
+    )
+    if not match:
+        return None
+    rest = (match[2] or match[3] or "").strip()
+    if re.match(rf"(?:or\b|and\b|(?:{alternatives})(?:\s*$|\s+or\b))", rest):
+        return None
+    return match[1]
 
 
 def _public_question(question: AssessmentQuestion | None) -> dict[str, Any] | None:
@@ -851,14 +1939,7 @@ def _slug(value: str) -> str:
 
 
 def _evidence_status(scores: list[float], count: int) -> str:
-    if count < 2 or not scores:
-        return "insufficient_evidence"
-    average = sum(scores) / len(scores)
-    if average >= 0.8 and min(scores) >= 0.65:
-        return "consistently_demonstrated"
-    if average < 0.5:
-        return "needs_reinforcement"
-    return "mixed"
+    return evidence_status(scores[:count])
 
 
 def _recommended_focus(evaluation: AssessmentEvaluation) -> str:
@@ -871,4 +1952,18 @@ def _recommended_focus(evaluation: AssessmentEvaluation) -> str:
         key=lambda item: (float(item.get("earned", 0.0)), priority.get(str(item.get("dimension")), 99)),
     )
     return str(weakest.get("dimension", "insufficient_evidence"))
+
+
+def _course_concepts(course: CourseWorkspace) -> tuple[tuple[str, str], ...]:
+    context = course.course_context
+    if not isinstance(context, dict):
+        return ()
+    return tuple(
+        (item["id"], item["name"])
+        for item in context.get("Concept", [])
+        if isinstance(item, dict)
+        and isinstance(item.get("id"), str)
+        and isinstance(item.get("name"), str)
+        and item["name"].strip()
+    )
 

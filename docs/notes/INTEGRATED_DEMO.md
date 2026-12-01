@@ -131,9 +131,9 @@ course build. An unreadable file is left to full ingestion.
 |---|---|---|
 | Course Context/Ingestion | Classification, page/line normalization, chunks, metadata, partial runtime schema | Full `CourseContext`, validation, instructor review, persistent atomic publication |
 | Retrieval | Retrieval V1 over ingested blocks: hybrid search with Week 3's code and thresholds, scope check, evidence check, `GroundingBundle` with page, line and source link; keyword index as fallback | Model-written tool calls and the per-action grounding policy (with the Tutoring Engine), Jev evidence judge, citation check, pgvector store, concept cards (the Engine already uses Jev to choose which textbook passage to cite; see Tutoring Engine) |
-| Student Interaction | Immutable typed input, handwriting OCR/confirmation, evidence validation, prior links, coordination | Stylus canvas and recorded voice |
+| Student Interaction | Immutable typed input, handwriting OCR/confirmation, evidence validation, prior links, coordination; optional Tavus transcript enters the existing tutoring-turn endpoint | Stylus canvas and recorded-voice artifact/provenance |
 | Tutoring Engine | Opening turn, fixed-rule reading, math check for derivatives and indefinite integrals, one marking call with a checked record, gaps with evidence, `decide()` for the situation and counters, teaching chosen by the writer model, textbook passage attached to the reply, reply checks with a conditional guard and fallback sentences, state committed after delivery | Spec update for the simplified design, `start_question`, solution outline, redelivery and duplicate handling, timeouts, citation check, transfer problems, learner memory across questions |
-| Delivery | Mock text presentation and terminal `DeliveryResult` | Product Delivery service, retries, accessibility, avatar |
+| Delivery | Mock text presentation and terminal `DeliveryResult`; optional Tavus embed speaks DP responses through the authenticated Custom LLM adapter | Product Delivery service, retries, accessibility adaptations, and avatar delivery recorded as a formal `DeliveryResult` |
 | Session/Trace | Operational events and optional diagnostics | Durable store, retention, access controls, idempotency, restart recovery |
 
 ## Tutoring Engine

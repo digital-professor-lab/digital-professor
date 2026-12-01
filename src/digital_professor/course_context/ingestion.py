@@ -813,7 +813,9 @@ def _classify_filename_quick(filename: str) -> DocumentType:
     name = filename.lower()
     if "syllabus" in name:
         return "syllabus"
-    if any(t in name for t in ("note", "lecture", "chapter", "textbook")):
+    if "textbook" in name or "text-book" in name or "text book" in name:
+        return "textbook"
+    if any(t in name for t in ("note", "lecture", "chapter")):
         return "lecture_notes"
     return "other"
 
@@ -899,7 +901,9 @@ def quick_document_type(upload: SourceUpload) -> tuple[DocumentType, int]:
 def _classify(filename: str, pages: tuple[tuple[str, ...], ...]) -> DocumentType:
     text = " ".join(line for page in pages[:5] for line in page).lower()
     name = filename.lower()
-    if len(pages) > 300:
+    if len(pages) > 300 or any(
+        marker in name for marker in ("textbook", "text-book", "text book")
+    ):
         return "textbook"
     syllabus_terms = ("syllabus", "course description", "grading", "office hours")
     if "syllabus" in name or sum(term in text for term in syllabus_terms) >= 2:
@@ -909,6 +913,8 @@ def _classify(filename: str, pages: tuple[tuple[str, ...], ...]) -> DocumentType
         term in text for term in note_terms
     ):
         return "lecture_notes"
+    if "textbook" in text or "text book" in text:
+        return "textbook"
     return "other"
 
 

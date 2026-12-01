@@ -45,8 +45,8 @@ class CourseRetrievalIndex:
         query: str,
         *,
         top_k: int = 4,
-<<<<<<< HEAD
         concept_ids: tuple[str, ...] = (),
+        document_types: set[str] | frozenset[str] | None = None,
         **turn_context: object,
     ) -> tuple[RetrievedPassage, ...]:
         """Search indexed blocks.
@@ -58,11 +58,7 @@ class CourseRetrievalIndex:
         ``turn_context`` (topic, concept names, turn identifiers) is what the Retrieval V1
         index needs to build a ``RetrievalRequest``; this keyword index ignores it.
         """
-=======
-        document_types: set[str] | frozenset[str] | None = None,
-    ) -> tuple[RetrievedPassage, ...]:
-        """Search within the course, optionally enforcing a source-type allowlist."""
->>>>>>> ec84103 (JDP-57: Add adaptive assessment module)
+
         wanted = _terms(query)
         if not wanted:
             return ()

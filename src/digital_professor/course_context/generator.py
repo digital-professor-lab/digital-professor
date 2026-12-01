@@ -77,6 +77,7 @@ class CourseContextGenerator:
                 model=self._model,
                 api_key=self._api_key,
                 timeout=self._timeout,
+                json_mode=True,
                 # Its client always sends a temperature; recent Claude models accept only 1.
                 temperature=1.0 if "claude" in self._model.lower() else 0.2,
             )
@@ -102,19 +103,29 @@ class CourseContextGenerator:
         def _run_module(idx: int, module: dict) -> tuple[int, dict]:
             _log.info("CourseContext: module %d/%d started — %s", idx, total, module.get("title", module.get("id")))
             res = generate_module(syllabus_text, prompt, course, modules, module, [], llm)
+            res = _normalize_module_result(res, module)
             _log.info("CourseContext: module %d/%d done — %s", idx, total, module.get("title", module.get("id")))
             return idx, res
 
         results_by_index: dict[int, dict] = {}
-        with ThreadPoolExecutor(max_workers=total) as executor:
+        module_failures: list[str] = []
+        with ThreadPoolExecutor(max_workers=min(3, total)) as executor:
             futures = {executor.submit(_run_module, i, m): m for i, m in enumerate(modules, 1)}
             for future in as_completed(futures):
                 module = futures[future]
                 try:
                     idx, res = future.result()
                     results_by_index[idx] = res
-                except (GenerationError, Exception) as exc:
+                except Exception as exc:
+                    module_id = module.get("id", "unknown-module")
+                    module_failures.append(str(module_id))
                     _log.warning("Module %r failed: %s", module.get("id"), exc, exc_info=True)
+
+        if module_failures:
+            failed = ", ".join(sorted(module_failures))
+            raise CourseContextGenerationError(
+                f"Course Context generation failed for module(s): {failed}."
+            )
 
         results = [results_by_index[i] for i in range(1, total + 1) if i in results_by_index]
 
@@ -133,6 +144,63 @@ class CourseContextGenerator:
 
         _log.info("CourseContext: done — %d concept(s) across %d module(s)", len(cc["Concept"]), len(modules))
         return cc
+
+
+def _normalize_module_result(result: dict[str, Any], module: dict[str, Any]) -> dict[str, Any]:
+    module_id = module.get("id")
+    concepts = result.get("Concept")
+    if not isinstance(module_id, str) or not module_id:
+        raise CourseContextGenerationError("Course outline contains a module without an ID.")
+    if not isinstance(concepts, list) or not concepts:
+        raise CourseContextGenerationError(
+            f"Module {module_id} did not produce any concepts."
+        )
+
+    id_map: dict[str, str] = {}
+    seen_ids: set[str] = set()
+    for concept in concepts:
+        if not isinstance(concept, dict):
+            raise CourseContextGenerationError(
+                f"Module {module_id} produced a malformed concept."
+            )
+        original_id = concept.get("id")
+        if not isinstance(original_id, str) or not original_id.strip():
+            raise CourseContextGenerationError(
+                f"Module {module_id} produced a concept without an ID."
+            )
+        slug = original_id.rsplit(".", 1)[-1].strip()
+        if not slug:
+            raise CourseContextGenerationError(
+                f"Module {module_id} produced an invalid concept ID."
+            )
+        normalized_id = f"{module_id}.{slug}"
+        if normalized_id in seen_ids:
+            raise CourseContextGenerationError(
+                f"Module {module_id} produced duplicate concept IDs."
+            )
+        seen_ids.add(normalized_id)
+        id_map[original_id] = normalized_id
+        concept["id"] = normalized_id
+        concept["module_id"] = module_id
+
+    for concept in concepts:
+        prerequisites = concept.get("prerequisite_ids")
+        if isinstance(prerequisites, list):
+            concept["prerequisite_ids"] = [
+                id_map.get(item, item) if isinstance(item, str) else item
+                for item in prerequisites
+            ]
+
+    assumptions = result.get("assumptions")
+    if isinstance(assumptions, list):
+        for assumption in assumptions:
+            if not isinstance(assumption, dict):
+                continue
+            if assumption.get("entity") == "Concept":
+                assumption["id"] = id_map.get(assumption.get("id"), assumption.get("id"))
+            elif assumption.get("entity") == "Module":
+                assumption["id"] = module_id
+    return result
 
 
 def _strip_dangling_prerequisites(cc: dict) -> None:

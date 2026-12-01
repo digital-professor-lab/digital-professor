@@ -46,12 +46,13 @@ Those responsibilities belong to the Tutoring Engine, Retrieval, and Delivery co
 | Handwritten image/PDF upload | Include | Process bounded image or PDF submissions through one handwriting-recognition path. |
 | Direct stylus/sketchpad | Include | Export the canvas to an image and reuse the handwriting-upload path. |
 | Voice | Include recorded speech only | Record a bounded audio clip, transcribe it, and let the student edit/confirm the text. |
+| Tavus avatar in an existing tutoring or assessment session | Include, optional | Tavus transcribes each spoken turn and voices the response returned by the authenticated DP Custom LLM adapter; the backend remains authoritative. |
 | Continuous real-time voice | Defer | Requires streaming recognition, interruption handling, and real-time state synchronization. |
 | Live video/avatar Office Hours | Defer | Depends on stable tutoring and delivery contracts plus real-time infrastructure. |
 
 ### Rationale
 
-This V1 supports the main ways a student expresses mathematical work while limiting recognition to two asynchronous pipelines: visual handwriting recognition and recorded speech transcription. Typed input provides the lowest-risk baseline. Stylus input reuses the visual path instead of creating a separate evidence format. Continuous conversation, video analysis, and an animated avatar should follow after the complete tutoring loop is reliable.
+This V1 supports the main ways a student expresses mathematical work while limiting recognition to bounded turn-based paths. Typed input provides the lowest-risk baseline. Stylus input reuses the visual path instead of creating a separate evidence format. The optional Tavus channel transcribes one utterance at a time and sends it through an authenticated Custom LLM adapter to the existing Tutoring or Assessment service. Tavus supplies speech and avatar rendering, not tutoring or assessment decisions. Unrestricted continuous conversation, student video analysis, and Office Hours remain deferred.
 
 ## 4. Dependencies
 
@@ -446,9 +447,9 @@ The trace should make these later measurements possible:
 
 ## 18. Deferred work
 
-- Streaming speech and interruption.
+- Unbounded streaming speech and interruption beyond the turn-based Tavus handoff.
 - Live camera/video analysis.
-- Animated avatar and real-time Office Hours.
+- Unrestricted real-time Office Hours.
 - Collaborative whiteboards.
 - Automatic recognition-provider selection.
 - Long-term learner modeling across courses.
