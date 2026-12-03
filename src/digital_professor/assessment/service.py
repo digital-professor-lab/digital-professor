@@ -250,12 +250,28 @@ class AssessmentService:
         version = source_version or course_source_version(course)
         bank = self.assessment_store.load_question_bank(course_id, version)
         if bank is None:
-            status = self.assessment_store.question_bank_status(course_id, version)
-            return {
-                "course_id": course_id,
-                "source_version": version,
-                "status": status["status"],
-                "concepts": [],
+            checkpoints = self.assessment_store.bank_checkpoints(course_id, version)
+            if not checkpoints:
+                status = self.assessment_store.question_bank_status(course_id, version)
+                return {
+                    "course_id": course_id,
+                    "source_version": version,
+                    "status": status["status"],
+                    "concepts": [],
+                }
+            # Build a virtual bank from per-concept checkpoints for topic-scoped sessions.
+            all_questions = [q for qs in checkpoints.values() for q in qs]
+            seen: dict[str, str] = {}
+            for q in all_questions:
+                cid = q.get("concept_id")
+                if cid and cid not in seen:
+                    seen[cid] = q.get("concept_name", cid)
+            bank = {
+                "concepts": [
+                    {"concept_id": cid, "concept_name": name, "status": "supported"}
+                    for cid, name in seen.items()
+                ],
+                "questions": all_questions,
             }
 
         scope = (course_id, version, student_id)
@@ -384,6 +400,7 @@ class AssessmentService:
         *,
         course_id: str,
         student_id: str,
+        concept_ids: list[str] | None = None,
         starting_difficulty: int = 2,
         diagnostic_logging: bool = False,
         tutoring_history_signal: dict[str, Any] | None = None,
@@ -410,25 +427,64 @@ class AssessmentService:
             )
 
         source_version = course_source_version(course)
-        bank = self.assessment_store.load_question_bank(course_id, source_version)
-        if bank is None or course.course_context_status not in {"reviewed", "validated"}:
-            bank_status = self.question_bank_status(course_id)
-            messages = {
-                "generating": "The assessment question bank is being generated. Wait until it is ready.",
-                "provider_required": "Configure a DP model provider, then generate the course question bank.",
-                "awaiting_course_context_review": "Review and approve Course Context before generating questions.",
-                "course_context_required": "Course Context is required before generating questions.",
-            }
-            message = messages.get(
-                bank_status["status"],
-                bank_status.get("error")
-                or "Generate or repair the course question bank before starting an assessment.",
-            )
-            raise AssessmentError(
-                "question_bank_unavailable",
-                message,
-                status_code=409,
-            )
+        selected_ids = tuple(concept_ids) if concept_ids is not None else None
+
+        if selected_ids is not None:
+            if not selected_ids:
+                raise AssessmentError(
+                    "no_concepts_selected",
+                    "Select at least one topic to start the assessment.",
+                )
+            if course.course_context_status not in {"reviewed", "validated"}:
+                raise AssessmentError(
+                    "awaiting_course_context_review",
+                    "Review and approve Course Context before generating questions.",
+                    status_code=409,
+                )
+            existing = self.assessment_store.bank_checkpoints(course_id, source_version)
+            missing = frozenset(selected_ids) - existing.keys()
+            if missing:
+                if self.question_generation_provider is None:
+                    raise AssessmentError(
+                        "provider_required",
+                        "Configure an LLM provider to generate questions.",
+                        status_code=503,
+                    )
+                try:
+                    build_question_bank(
+                        course,
+                        CourseRetrievalIndex(course),
+                        self.question_generation_provider,
+                        concept_ids=missing,
+                        checkpoint_store=self.assessment_store,
+                    )
+                except QuestionBankGenerationError as error:
+                    raise AssessmentError(
+                        "question_bank_generation_failed", str(error), status_code=503
+                    ) from error
+            checkpoints = self.assessment_store.bank_checkpoints(course_id, source_version)
+            bank_questions = [q for cid in selected_ids for q in checkpoints.get(cid, [])]
+        else:
+            bank = self.assessment_store.load_question_bank(course_id, source_version)
+            if bank is None or course.course_context_status not in {"reviewed", "validated"}:
+                bank_status = self.question_bank_status(course_id)
+                messages = {
+                    "generating": "The assessment question bank is being generated. Wait until it is ready.",
+                    "provider_required": "Configure a DP model provider, then generate the course question bank.",
+                    "awaiting_course_context_review": "Review and approve Course Context before generating questions.",
+                    "course_context_required": "Course Context is required before generating questions.",
+                }
+                message = messages.get(
+                    bank_status["status"],
+                    bank_status.get("error")
+                    or "Generate or repair the course question bank before starting an assessment.",
+                )
+                raise AssessmentError(
+                    "question_bank_unavailable",
+                    message,
+                    status_code=409,
+                )
+            bank_questions = bank.get("questions", [])
 
         student_progress = self.assessment_store.student_progress(
             course_id=course_id,
@@ -482,13 +538,14 @@ class AssessmentService:
             },
             question_bank_source_version=source_version,
             mastered_concepts=mastered,
+            selected_concept_ids=selected_ids,
         )
         question_counts: dict[str, int] = {}
         previously_asked = {
             concept_id: evidence["asked_question_ids"]
             for concept_id, evidence in student_progress.items()
         }
-        for item in bank.get("questions", []):
+        for item in bank_questions:
             concept_id = item.get("concept_id")
             question_id = item.get("question_id")
             if not isinstance(concept_id, str) or not isinstance(question_id, str):
@@ -1015,6 +1072,7 @@ class AssessmentService:
         }
         if state.course_wide:
             result["course_progress"] = self.course_progress(assessment_id)
+            result["selected_concept_ids"] = list(state.selected_concept_ids) if state.selected_concept_ids is not None else None
         if include_restricted and active:
             result["restricted_question"] = asdict(active)
         return result
@@ -1039,7 +1097,7 @@ class AssessmentService:
             if value.correctness_score is not None
         ]
         enough = bool(state.completed_questions)
-        quiz_report = self.course_progress(assessment_id)["quiz_report"] if state.course_wide else None
+        quiz_report = self.course_progress(assessment_id).get("quiz_report") if state.course_wide else None
         summary_id = self._id("assessment-summary")
         question_results = []
         ratings = {item.assessment_question_id: item for item in state.ratings}

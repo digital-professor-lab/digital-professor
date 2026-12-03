@@ -27,7 +27,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from digital_professor.assessment import AssessmentError, AssessmentService
 from digital_professor.assessment.coverage import LocalCoverageChecker
-from digital_professor.assessment.semantic import LocalRubricGrader
+from digital_professor.assessment.question_bank import course_source_version
+from digital_professor.assessment.semantic import LocalRubricGrader, ProviderRubricGrader
 from digital_professor.assessment.store import SQLiteAssessmentStore
 from digital_professor.course_context.generator import (
     CourseContextGenerationError,
@@ -131,6 +132,7 @@ class CourseAssessmentStartRequest(QuizStudentRequest):
     starting_difficulty: int = Field(default=2, ge=1, le=5)
     tutoring_session_id: str | None = None
     diagnostic_logging: bool = False
+    concept_ids: list[str] | None = None
 
 
 class AssessmentResponseRequest(BaseModel):
@@ -274,8 +276,8 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
         assessment_store=app.state.assessment_store,
         coverage_checker=LocalCoverageChecker("llama3.1:8b")
         if os.getenv("DP_ASSESSMENT_SEMANTIC_COVERAGE") == "1" else None,
-        rubric_grader=LocalRubricGrader("llama3.1:8b")
-        if os.getenv("DP_ASSESSMENT_SEMANTIC_GRADING") == "1" else None,
+        rubric_grader=ProviderRubricGrader(question_generation_provider)
+        if os.getenv("DP_ASSESSMENT_SEMANTIC_GRADING") == "1" and question_generation_provider else None,
     )
     app.state.assessment = assessment
     app.state.ingestion = DocumentIngestionService()
@@ -288,11 +290,7 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
         course, *, include_topics: bool = False, background_tasks: BackgroundTasks | None = None
     ) -> dict[str, Any]:
         result = _course_summary(course, include_topics=include_topics)
-        result["assessment_question_bank"] = (
-            app.state.assessment.prepare_question_bank(course.course_id, schedule=background_tasks.add_task)
-            if background_tasks is not None
-            else app.state.assessment.question_bank_status(course.course_id)
-        )
+        result["assessment_question_bank"] = app.state.assessment.question_bank_status(course.course_id)
         return result
 
     @app.get("/", response_class=HTMLResponse)
@@ -570,6 +568,7 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
         app.state.handwriting_recognizer = None
         app.state.runtime.provider = _configured_provider(config)
         app.state.assessment.question_generation_provider = app.state.runtime.provider
+        app.state.cc_generator = _configured_cc_generator(config)
         return {
             "ok": True,
             "message": "Runtime provider settings updated. The API key remains server-side.",
@@ -775,7 +774,7 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
 
     @app.patch("/api/courses/{course_id}/course-context")
     def update_course_context(
-        course_id: str, request: CourseContextUpdateRequest, background_tasks: BackgroundTasks
+        course_id: str, request: CourseContextUpdateRequest
     ) -> dict[str, Any]:
         try:
             updates = [u.model_dump() for u in request.updates]
@@ -788,9 +787,7 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
             "course_context": course.course_context,
             "status": course.course_context_status,
             "review": course.course_context_review,
-            "assessment_question_bank": app.state.assessment.prepare_question_bank(
-                course_id, schedule=background_tasks.add_task
-            ),
+            "assessment_question_bank": app.state.assessment.question_bank_status(course_id),
         }
 
     @app.get("/api/courses/{course_id}/assessment-bank")
@@ -840,6 +837,42 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
                 status_code=error.status_code, detail={"code": error.code, "message": str(error)}
             ) from error
 
+    @app.get("/api/courses/{course_id}/assessment-topics")
+    def get_assessment_topics(course_id: str) -> dict[str, Any]:
+        course = app.state.runtime.courses.get(course_id)
+        if course is None:
+            raise HTTPException(status_code=404, detail="Course not found")
+        cc = course.course_context or {}
+        source_ver = course_source_version(course)
+        store = app.state.assessment.assessment_store
+        checkpoints = store.bank_checkpoints(course_id, source_ver) if store else {}
+        modules: dict[str, dict] = {}
+        for item in cc.get("Module", []):
+            if isinstance(item, dict) and item.get("id"):
+                modules[item["id"]] = {
+                    "module_id": item["id"],
+                    "module_name": item.get("title") or item["id"],
+                    "concepts": [],
+                }
+        no_module: list[dict] = []
+        for concept in cc.get("Concept", []):
+            if not isinstance(concept, dict) or not concept.get("id") or not concept.get("name"):
+                continue
+            entry = {
+                "concept_id": concept["id"],
+                "concept_name": concept["name"],
+                "has_questions": concept["id"] in checkpoints,
+            }
+            mod_id = concept.get("module_id")
+            if mod_id and mod_id in modules:
+                modules[mod_id]["concepts"].append(entry)
+            else:
+                no_module.append(entry)
+        result_modules = [m for m in modules.values() if m["concepts"]]
+        if no_module:
+            result_modules.append({"module_id": None, "module_name": "Other topics", "concepts": no_module})
+        return {"modules": result_modules, "source_version": source_ver}
+
     @app.post("/api/courses/{course_id}/assessments")
     def start_course_assessment(
         course_id: str, request: CourseAssessmentStartRequest
@@ -849,6 +882,7 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
             return app.state.assessment.start_course_assessment(
                 course_id=course_id,
                 student_id=request.student_id,
+                concept_ids=request.concept_ids,
                 starting_difficulty=request.starting_difficulty,
                 diagnostic_logging=request.diagnostic_logging,
                 tutoring_history_signal=history,

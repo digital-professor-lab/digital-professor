@@ -862,10 +862,14 @@ def test_review_save_returns_before_generation_and_reuses_the_pending_job(
         saved = client.patch(f"{course}/course-context", json=update).json()
         assert saved["status"] == "reviewed" and saved["course_context"]["Course"]["title"] == "Reviewed calculus"
         bank = saved["assessment_question_bank"]
-        assert (bank["status"], bank["completed_concepts"], bank["total_concepts"]) == ("generating", 0, 2)
-        assert client.get(f"{course}/assessment-bank").json() == bank
+        assert bank["status"] == "not_generated"
+        assert client.get(f"{course}/assessment-bank").json()["status"] == "not_generated"
+        # Trigger generation explicitly now that CC is reviewed
+        gen = client.post(f"{course}/assessment-bank?background=true")
+        assert gen.status_code == 202 and gen.json()["status"] == "generating"
+        # Calling again while generating should reuse the existing job
         again = client.post(f"{course}/assessment-bank?background=true")
-        assert again.status_code == 202 and again.json() == bank
+        assert again.status_code == 202 and again.json() == gen.json()
         assert client.post(f"{course}/assessments", json={"student_id": "student-wait"}).status_code == 409
         assert len(queued) == 1 and not provider.scopes
 

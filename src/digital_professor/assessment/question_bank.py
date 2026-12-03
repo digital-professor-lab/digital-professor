@@ -92,8 +92,13 @@ def build_question_bank(
     *,
     on_progress: Callable[[int], None] | None = None,
     checkpoint_store: SQLiteAssessmentStore | None = None,
+    concept_ids: frozenset[str] | None = None,
 ) -> dict[str, Any]:
-    """Generate three validated questions per supported Course Context concept."""
+    """Generate three validated questions per supported Course Context concept.
+
+    When *concept_ids* is given only those concepts are generated; existing
+    checkpoints for other concepts are left untouched.
+    """
     course_context = workspace.course_context
     if not isinstance(course_context, dict):
         raise QuestionBankGenerationError(
@@ -103,6 +108,7 @@ def build_question_bank(
         item
         for item in course_context.get("Concept", [])
         if isinstance(item, dict) and isinstance(item.get("id"), str) and item.get("name")
+        and (concept_ids is None or item["id"] in concept_ids)
     ]
     if not concepts:
         raise QuestionBankGenerationError(
