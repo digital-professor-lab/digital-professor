@@ -2,10 +2,19 @@
 %  Digital Professor — Final Presentation
 %  Entagile · December 2026
 %  Compile twice with pdflatex in Overleaf.
-%  Put entagile_logo.jpeg and hopkins_logo.png in ./figs/
 % ============================================================
 \documentclass[aspectratio=169,10pt]{beamer}
 
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\definecolor{jhublue}{HTML}{002D72}
+\definecolor{jhusky}{HTML}{68ACE5}
+\definecolor{softbg}{HTML}{F1F5FA}
+\newcommand{\boxhead}[1]{{\color{jhublue}\bfseries #1}\par\vspace{2pt}}
+\newcommand{\shot}[3]{% file, width, label
+  \IfFileExists{#1}{\includegraphics[width=#2]{#1}}{%
+    \tikz\node[draw=gray!60,fill=gray!10,minimum width=#2,minimum height=0.36\textheight,
+      align=center,font=\scriptsize\color{gray},text width=#2]{Screenshot placeholder\\#3};}}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
 \usepackage{graphicx}
@@ -92,7 +101,7 @@
     \includegraphics[width=0.8\linewidth,height=1.55cm,keepaspectratio]{hopkins_logo.jpeg}
   \end{columns}
   \vspace{.8em}
-  {\usebeamerfont{title}\color{HopkinsBlue}\LARGE Towards a Digital Professor\par}
+  {\usebeamerfont{title}\color{HopkinsBlue}\LARGE Towards a Digital Tutor\par}
   \vspace{.4em}
   {\color{Muted}\large A course-grounded, multimodal tutoring system\par}
   \vspace{1.0em}
@@ -572,6 +581,586 @@ Schema v1.1 $\cdot$ validated + flagged automatically
 % \end{columns}
 % \end{frame}
 
+% ══════════════════════════════════════════════════════════════
+%  RETRIEVAL ENGINE  (Sean)
+% ══════════════════════════════════════════════════════════════
+
+% ── 9. RETRIEVAL ──────────────────────────────────────────────
+% =========================================================================================
+\begin{frame}{Retrieval: Grounding the Tutor in Course Materials \hfill {\normalsize\color{gray}(Sean)}}
+\begin{columns}[T,onlytextwidth]
+\column{0.47\textwidth}
+\boxhead{Retrieval-Augmented Generation (RAG)}
+\small
+Retrieve relevant documents from a knowledge base first, then generate the answer based on them.\\[5pt]
+\begin{tikzpicture}[node distance=3.2mm,
+  b/.style={draw=jhublue,fill=softbg,rounded corners=3pt,align=center,font=\scriptsize,text width=0.82\linewidth,inner sep=4pt},
+  a/.style={-{Stealth},thick,jhusky}]
+\node[b] (q) {User question};
+\node[b,below=of q] (s) {\textbf{Retriever} searches the document knowledge base};
+\node[b,below=of s] (p) {Top-ranked relevant passages};
+\node[b,below=of p] (r) {\textbf{LLM} generates an answer grounded in, and citing, those passages};
+\draw[a] (q)--(s); \draw[a] (s)--(p); \draw[a] (p)--(r);
+\end{tikzpicture}\\[4pt]
+A standard pattern in AI products, e.g.\ institutional policy and knowledge-base assistants.
+
+\column{0.49\textwidth}
+\boxhead{Requirements for a course tutor}
+\small
+\begin{itemize}\setlength\itemsep{4pt}
+\item Ground explanations in \textbf{course-approved materials} (syllabus, notes, textbook), not the model's general knowledge
+\item Avoid \textbf{hallucination} and \textbf{convention mismatch}
+\item \textbf{Exact citations}: file, page and line range
+\item Explicit \textbf{``not found''} when the material does not cover the need
+\end{itemize}
+\vspace{6pt}
+\begin{tikzpicture}
+\node[draw=jhublue,fill=jhublue!8,rounded corners=4pt,text width=0.92\linewidth,inner sep=7pt,align=center,font=\small]
+{\textbf{Design goal:} every tutoring hint is traceable\\ to a passage in the course's own material};
+\end{tikzpicture}
+\end{columns}
+\end{frame}
+
+% =========================================================================================
+\begin{frame}{How Our Retrieval Works}
+\centering
+\begin{tikzpicture}[node distance=3mm,
+  st/.style={draw=jhublue,fill=softbg,rounded corners=3pt,align=center,font=\scriptsize,text width=2.25cm,minimum height=1.6cm,inner sep=3pt},
+  a/.style={-{Stealth},thick,jhusky}]
+\node[st] (p) {\textbf{1\,\,Chunk \& index}\\short overlapping passages; \textbf{page/line} position kept};
+\node[st,right=of p] (d) {\textbf{2\,\,Trigger}\\tutor engine calls retrieval at defined teaching moments};
+\node[st,right=of d] (s) {\textbf{3\,\,Hybrid search}\\semantic + keyword retrieval, rank fusion};
+\node[st,right=of s] (c) {\textbf{4\,\,Evidence check}\\LLM judge verifies the passage \textbf{states the rule}};
+\node[st,right=of c,fill=jhublue!10] (o) {\textbf{Output}\\cited passages, or explicit ``not found''};
+\draw[a] (p)--(d); \draw[a] (d)--(s); \draw[a] (s)--(c); \draw[a] (c)--(o);
+\end{tikzpicture}
+
+\vspace{8pt}
+\begin{columns}[T,onlytextwidth]
+\column{0.32\textwidth}\small
+\boxhead{Semantic (vector) retrieval}
+Passages and the query are encoded as embedding vectors (BGE, Qwen) and stored in a vector index; passages ranked by \textbf{cosine similarity}. Matches paraphrased questions.
+\column{0.30\textwidth}\small
+\boxhead{Keyword retrieval}
+\textbf{BM25} full-text ranking: matching terms, weighted by how rare they are. Precise on exact terms and theorem names.
+\column{0.32\textwidth}\small
+\boxhead{Fusion \& selection}
+\textbf{Reciprocal Rank Fusion} merges the two ranked lists; top passages kept within a context budget, citations attached.
+\end{columns}
+
+\vspace{8pt}
+\begin{tikzpicture}
+\node[fill=softbg,rounded corners=3pt,text width=0.96\textwidth,inner sep=5pt,font=\scriptsize]{%
+\textbf{Evaluation:} 50-question benchmark, 5 retrieval configurations compared $\rightarrow$ hybrid best at ranking the right passage near the top; after refinement, complete evidence for \textbf{46/46} answerable questions.\quad
+\textbf{Evidence check:} 25/28 correct, \textbf{0} false accepts (rule-based baseline: 18/28).};
+\end{tikzpicture}
+\end{frame}
+
+% =========================================================================================
+% =========================================================================================
+% =========================================================================================
+\begin{frame}{Retrieval in the Tutoring Loop}
+\centering
+\includegraphics[width=0.9\textwidth,height=0.47\textheight,keepaspectratio]{111.png}\\[-1pt]
+{\scriptsize\color{gray}Demo: student stuck a second time on a chain rule problem; the tutor cites the course textbook (p.\,178, lines 94--97)}
+
+\vspace{6pt}
+\begin{columns}[T,onlytextwidth]
+\column{0.48\textwidth}\small
+\boxhead{When retrieval is triggered}
+\begin{itemize}\setlength\itemsep{1pt}
+\item Student asks about a \textbf{concept}
+\item Student is \textbf{stuck a second time} $\rightarrow$ method name + cited passage
+\item After solving $\rightarrow$ passage for \textbf{review}
+\end{itemize}
+
+\column{0.48\textwidth}\small
+\boxhead{For the student}
+Textbook passage quoted in the reply; citations (file $\cdot$ page $\cdot$ lines) link to the source page
+
+\vspace{6pt}
+{\scriptsize\color{gray}\textbf{Limitations:} passage quality depends on PDF text extraction (scanned / complex layouts); coverage limited to uploaded material.}
+\end{columns}
+\end{frame}
+% ══════════════════════════════════════════════════════════════
+%  STUDENT INTERACTION & TUTORING ENGINE  (Jonathan)
+% ══════════════════════════════════════════════════════════════
+
+% ── 10. INTERACTION ───────────────────────────────────────────
+\begin{frame}{From Student Work to a Tutoring Decision \hfill{\small\color{Muted}(Jonathan)}}
+\centering
+\small Interaction connects course knowledge, student work, and the tutor's next response.
+\vspace{.25em}
+
+\begin{tikzpicture}[
+  arr/.style={-{Latex[length=2.2mm,width=1.6mm]},draw=HopkinsBlue,line width=.85pt},
+  input/.style={draw=HopkinsBlue,rounded corners=2pt,fill=PaleBlue,
+    text width=3.15cm,minimum height=.92cm,align=center,font=\scriptsize},
+  core/.style={draw=HopkinsBlue,rounded corners=3pt,fill=white,line width=1.2pt,
+    text width=4.25cm,minimum height=3.55cm,align=left,font=\scriptsize,inner sep=8pt},
+  output/.style={draw=OkGreen,rounded corners=2pt,fill=LightGreen,
+    text width=3.25cm,minimum height=.92cm,align=center,font=\scriptsize}
+]
+  \node[font=\small\bfseries,text=HopkinsBlue] at (1.75,5.05) {Inputs};
+  \node[font=\small\bfseries,text=HopkinsBlue] at (7.10,5.05) {What the module does};
+  \node[font=\small\bfseries,text=OkGreen] at (12.55,5.05) {Outputs and destinations};
+
+  \node[input] (course) at (1.75,4.05) {Question and the course concepts it tests\\\textcolor{Muted}{Course Context}};
+  \node[input] (retrieval) at (1.75,2.75) {Relevant course passages\\\textcolor{Muted}{Retrieval}};
+  \node[input] (student) at (1.75,1.45) {Student response\\\textcolor{Muted}{Text or equations\\Handwriting or speech}};
+
+  \node[core] (interaction) at (7.10,2.75) {%
+    \centering\textbf{Interaction module}\par\vspace{5pt}
+    \raggedright
+    \textbf{1. Preserve} the original submission\par\vspace{4pt}
+    \textbf{2. Confirm} uncertain handwriting or speech\par\vspace{4pt}
+    \textbf{3. Link} the question, attempt, and prior help\par\vspace{4pt}
+    \textbf{4. Build} factual Student Evidence without diagnosing the student};
+
+  \node[output] (evidence) at (12.45,4.05) {Confirmed Student Evidence\\\textcolor{Muted}{Tutoring Engine}};
+  \node[output] (trace) at (12.45,2.75) {Original submission\\and recognition record\\\textcolor{Muted}{Trace log}};
+  \node[output] (session) at (12.45,1.45) {Delivery result and next response\\\textcolor{Muted}{Next turn}};
+
+  \draw[arr] (course.east) -- (interaction.west);
+  \draw[arr] (retrieval.east) -- (interaction.west);
+  \draw[arr] (student.east) -- (interaction.west);
+  \draw[arr] (interaction.east) -- (evidence.west);
+  \draw[arr] (interaction.east) -- (trace.west);
+  \draw[arr] (interaction.east) -- (session.west);
+
+  \draw[WarnAmber,dashed,line width=1pt,rounded corners=4pt]
+    (.05,.35) rectangle (14.75,5.40);
+  \node[fill=white,inner sep=2pt,font=\scriptsize,text=WarnAmber] at (7.40,.35)
+    {\textbf{Safety boundary:} Original work stays unchanged; meaning-changing recognition uncertainty requires student confirmation.};
+\end{tikzpicture}
+\end{frame}
+
+% ── 11. ADAPTIVE ASSESSMENT ───────────────────────────────────
+\begin{frame}{How Assessment Finds Knowledge Gaps \hfill{\small\color{Muted}(Jonathan)}}
+\centering
+\small Questions come from lecture notes. Each response changes the support and difficulty that follow.
+\vspace{.15em}
+
+\begin{tikzpicture}[
+  arr/.style={-{Latex[length=2.2mm,width=1.6mm]},draw=HopkinsBlue,line width=.9pt},
+  loop/.style={-{Latex[length=2.2mm,width=1.6mm]},draw=SpiritBlue,line width=.8pt},
+  stagebox/.style={draw=HopkinsBlue,rounded corners=2pt,fill=PaleBlue,
+    text width=2.85cm,minimum height=1.10cm,align=center,font=\scriptsize},
+  analysis/.style={draw=HopkinsBlue,rounded corners=3pt,fill=white,line width=1.3pt,
+    text width=3.35cm,minimum height=1.40cm,align=center,font=\scriptsize},
+  prof/.style={draw=WarnAmber,rounded corners=2pt,fill=LightAmber,
+    text width=4.10cm,minimum height=1.25cm,align=center,font=\scriptsize},
+  help/.style={draw=OkGreen,rounded corners=2pt,fill=LightGreen,
+    text width=4.10cm,minimum height=1.25cm,align=center,font=\scriptsize}
+]
+  \node[stagebox] (ask) at (1.60,3.25) {\textbf{1. Ask one question}\\Grounded in lecture notes};
+  \node[stagebox] (respond) at (4.95,3.25) {\textbf{2. Capture the response}\\Answer, time, retries, history, and rating};
+  \node[analysis] (analyze) at (8.50,3.25) {\textbf{3. Identify the gap or mistake}\\Concept, method, work steps, and explanation};
+  \node[stagebox] (adapt) at (12.15,3.25) {\textbf{4. Adapt the next step}\\Feedback, question type, and difficulty};
+
+  \draw[arr] (ask) -- (respond);
+  \draw[arr] (respond) -- (analyze);
+  \draw[arr] (analyze) -- (adapt);
+  \node[prof] (professor) at (8.50,5.35) {\textbf{What the professor sees}\\Topics needing reinforcement, incomplete evidence, and anonymous class-level patterns};
+  \node[help] (helped) at (8.50,1.15) {\textbf{How the student is helped}\\Reasoning prompt or targeted retry\\Hint or prerequisite support\\Adjusted question};
+  \draw[arr] (analyze.north) -- (professor.south);
+  \draw[arr] (analyze.south) -- (helped.north);
+  \draw[loop] (helped.south) -- ++(0,-.45) -| (ask.south);
+  \node[fill=white,inner sep=2pt,font=\scriptsize,text=Muted] at (4.15,.32)
+    {next assessment turn};
+\end{tikzpicture}
+\end{frame}
+
+
+
+
+
+
+
+
+\begin{frame}{Competitive / Comparative Analysis \hfill{\small\color{Muted}(Yining)}}
+\vspace{.2em}
+\footnotesize
+\renewcommand{\arraystretch}{1.22}
+\begin{tabular}{>{\raggedright\arraybackslash}p{2.4cm} >{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{2.9cm}}
+\toprule
+\color{HopkinsBlue}\textbf{Product} &
+\color{HopkinsBlue}\textbf{Course-grounded} &
+\color{HopkinsBlue}\textbf{Cites sources} &
+\color{HopkinsBlue}\textbf{No give-away} &
+\color{HopkinsBlue}\textbf{Adaptive \& multi-modal}\\
+\midrule
+Professor Otto &
+\cellcolor{LightGreen}\textcolor{OkGreen}{\textbf{Your textbook PDFs}} &
+\cellcolor{LightGreen}\textcolor{OkGreen}{\textbf{Page-level citations}} &
+\cellcolor{LightAmber}\textcolor{WarnAmber}{\textbf{Socratic guidance*}} &
+\cellcolor{LightGreen}\textcolor{OkGreen}{\textbf{Mastery tracking, math, diagrams}}\\
+Professor Tima &
+\cellcolor{LightGreen}\textcolor{OkGreen}{\textbf{Syllabus, notes, slides, textbooks}} &
+\cellcolor{LightAmber}\textcolor{WarnAmber}{\textbf{Not stated}} &
+\cellcolor{LightAmber}\textcolor{WarnAmber}{\textbf{Mastery checks*}} &
+\cellcolor{LightGreen}\textcolor{OkGreen}{\textbf{Adaptive path, voice, whiteboard}}\\
+KONPRO &
+\cellcolor{LightGreen}\textcolor{OkGreen}{\textbf{Faculty-approved materials}} &
+\cellcolor{LightAmber}\textcolor{WarnAmber}{\textbf{Not stated}} &
+\cellcolor{LightAmber}\textcolor{WarnAmber}{\textbf{Socratic guidance*}} &
+\cellcolor{LightGreen}\textcolor{OkGreen}{\textbf{Learner memory, voice, video, avatar}}\\
+Memo &
+\cellcolor{LightGreen}\textcolor{OkGreen}{\textbf{Selected course sources}} &
+\cellcolor{LightGreen}\textcolor{OkGreen}{\textbf{PDF pages, video timestamps}} &
+\cellcolor{LightAmber}\textcolor{WarnAmber}{\textbf{Active recall*}} &
+\cellcolor{LightGreen}\textcolor{OkGreen}{\textbf{Spaced review, text, voice, visuals}}\\
+MyFaculty.AI (EVA) &
+\cellcolor{LightGreen}\textcolor{OkGreen}{\textbf{Professor-validated materials only}} &
+\cellcolor{LightGreen}\textcolor{OkGreen}{\textbf{Yes}} &
+\cellcolor{LightAmber}\textcolor{WarnAmber}{\textbf{Not stated}} &
+\cellcolor{LightGreen}\textcolor{OkGreen}{\textbf{Voice/video chat, quizzes, analytics}}\\
+Google \mbox{NotebookLM} &
+\cellcolor{LightGreen}\textcolor{OkGreen}{\textbf{Selected course sources}} &
+\cellcolor{LightGreen}\textcolor{OkGreen}{\textbf{Yes}} &
+\cellcolor{LightAmber}\textcolor{WarnAmber}{\textbf{Learning Guide*}} &
+\cellcolor{LightGreen}\textcolor{OkGreen}{\textbf{Quizzes, audio/video study outputs}}\\
+\bottomrule
+\end{tabular}
+\par\vspace{.45em}
+{\scriptsize
+\textbf{Updated finding:} Several products offer course grounding. The original ``only system'' claim is unsupported.\par
+\vspace{.25em}
+\textbf{Reading guide:} Green = reported. Amber = qualified/unspecified.
+*Guidance or recall does not establish strict answer withholding.
+}
+\vfill
+{\tiny\color{Muted}\itshape Source: Digital Professor AI Research Template, pp.\ 1--8, 13--22.
+Reported product features, not a controlled benchmark.}
+\end{frame}
+
+% Slide 14: previously slide 17.
+\begin{frame}[t]{Comparative Analysis: Memo Sources \hfill{\small\color{Muted}(Yining)}}
+\vspace{.3em}
+\begin{columns}[T,onlytextwidth]
+\column{.48\textwidth}
+{\small\color{HopkinsBlue}\textbf{Course materials}}\par\vspace{.3em}
+{\centering
+\includegraphics[width=\linewidth,height=4.5cm,keepaspectratio]{memo_sources.png}
+\par}\vspace{.35em}
+{\footnotesize
+The source panel shows PDF upload, website and YouTube links, pasted text, and audio recording.
+}
+\column{.48\textwidth}
+{\small\color{HopkinsBlue}\textbf{Study outputs}}\par\vspace{.3em}
+{\centering
+\includegraphics[width=\linewidth,height=4.5cm,keepaspectratio]{memo_studio.png}
+\par}\vspace{.35em}
+{\footnotesize
+Studio groups flashcards, practice tests, notes, mind maps, Tutor and Track in one workspace.
+}
+\end{columns}
+\vspace{.5em}
+{\footnotesize\textbf{Comparison point:} The report describes using selected course sources across several study activities.}
+\vfill
+{\scriptsize\color{Muted}\itshape
+Source: Digital Professor AI Research Template. Screenshots: pp.\ 5, 8. Descriptions: pp.\ 6--8.
+}
+\end{frame}
+
+% Slide 15: previously slide 18.
+\begin{frame}[t]{Comparative Analysis: NotebookLM \hfill{\small\color{Muted}(Yining)}}
+\vspace{.3em}
+{\centering
+\includegraphics[width=.88\textwidth,height=5.7cm,keepaspectratio]{notebooklm_learning_guide.png}
+\par}
+\vspace{.35em}
+{\footnotesize
+\textbf{Learning Guide:} A selectable tutoring style, with a separate response-length setting.\par
+\vspace{.2em}
+\textbf{Evidence limit:} This configuration screen does not establish tutoring quality or strict answer withholding.
+}
+\vfill
+{\scriptsize\color{Muted}\itshape
+Source: Digital Professor AI Research Template, pp.\ 21--22. Official Google product image reproduced on p.\ 22.
+}
+\end{frame}
+
+% Slide 16: previously slide 14.
+\begin{frame}[t]{Tavus and the Digital Avatar \hfill{\small\color{Muted}(Yining)}}
+\begingroup
+\setbeamerfont{block title}{size=\fontsize{9.5}{10.5}\selectfont}
+\setlength{\leftmargini}{1.1em}
+\vspace{-1mm}
+{\fontsize{5.8}{6.4}\selectfont\color{Muted}\itshape Template for Yining --- fill in the content below.\par}
+\vspace{-3mm}
+\begin{columns}[T,onlytextwidth]
+\column{.47\textwidth}
+\begin{block}{Goal}
+\fontsize{7}{7.8}\selectfont
+Provide a real-time, face-to-face tutoring experience through real-time, lifelike AI agents that can see, hear, respond, and even look like us. We call them PALs. Differentiating from current products on the market. Giving the chatbxo an extra "human" layer.
+\end{block}
+\vspace{-.6em}
+\begin{block}{Architecture}
+\fontsize{7}{7.8}\selectfont
+\begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}\setlength{\parskip}{0pt}\setlength{\topsep}{0pt}
+  \item Tavus API: creates a persistent digital-human video session
+  \item \textbf{Signed context tokens}: server-side session state passed to Tavus via HMAC-signed opaque tokens (no raw session data crosses the wire)
+  \item Custom LLM routing: Tavus delegates generation back to our tutoring pipeline
+  \item Browser microphone for voice input; existing text path as fallback
+\end{itemize}
+\end{block}
+\vspace{-.7em}
+\begin{block}{Features}
+\fontsize{7}{7.8}\selectfont
+\begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}\setlength{\parskip}{0pt}\setlength{\topsep}{0pt}
+  \item \textbf{Tutoring support:} evaluate student answers, give hints, and provide instructions to the student.
+  \item Seamless fallback: without an active Tavus deployment the text and browser-mic paths work normally
+  \item Same tutoring engine beneath: the avatar delivers the same grounded, Socratic response as the text interface
+\end{itemize}
+\end{block}
+\column{.50\textwidth}
+\begin{alertblock}{Limitations}
+\fontsize{8.5}{10.1}\selectfont
+\setlength{\parskip}{0pt}
+% Replaced with the four technical limitations in the latest user-provided screenshot.
+\textbf{Visual Perception}\par
+May misread complex handwritten formulas, small text, geometric figures and rapidly changing scenes.
+\par\vspace{7pt}
+\textbf{Emotional Recognition}\par
+Can detect facial expressions, tone and gaze, but cannot reliably determine whether a student truly understands the material.
+\par\vspace{7pt}
+\textbf{Audio Recognition}\par
+Accents, technical terminology, mathematical symbols and mixed Chinese-English speech may cause recognition errors.
+\par\vspace{7pt}
+\textbf{Turn-taking}\par
+May mistake a student's thinking pause for the end of an answer, or interrupt the student at the wrong time.
+\end{alertblock}
+\end{columns}
+\endgroup
+\end{frame}
+
+% Slide 17: previously slide 13.
+\begin{frame}{PAL and the Tutoring Engine \hfill{\small\color{Muted}(Yining)}}
+\centering
+\begin{tikzpicture}[
+  x=1cm,y=1cm,
+  palactor/.style={
+    draw=HopkinsBlue,line width=1pt,rounded corners=3pt,
+    fill=PaleBlue,text=DeepBlue,align=center,
+    minimum width=3.3cm,minimum height=.95cm,
+    inner sep=5pt,font=\large\bfseries
+  },
+  pallifeline/.style={draw=Muted!55,densely dashed,line width=.7pt},
+  palrequest/.style={
+    -{Latex[length=2.7mm,width=1.9mm]},
+    draw=HopkinsBlue,line width=1.2pt
+  },
+  palresponse/.style={
+    -{Latex[length=2.7mm,width=1.9mm]},
+    draw=OkGreen,line width=1.2pt
+  },
+  palmessage/.style={
+    midway,above=5pt,align=center,
+    font=\fontsize{10}{12}\selectfont,text=DeepBlue
+  }
+]
+\path[use as bounding box] (0,-4.95) rectangle (15.1,1.05);
+
+\node[palactor] (student) at (1.85,.45) {Student};
+\node[palactor,fill=HopkinsBlue,text=white] (pal) at (7.55,.45) {PAL};
+\node[palactor,minimum width=3.65cm] (engine) at (13.25,.45) {Tutoring Engine};
+
+\draw[pallifeline] (student.south) -- (1.85,-4.7);
+\draw[pallifeline] (pal.south) -- (7.55,-4.7);
+\draw[pallifeline] (engine.south) -- (13.25,-4.7);
+
+\draw[palrequest] (1.85,-.85) --
+  node[palmessage] {\textbf{1.} Student talks to PAL}
+  (7.55,-.85);
+
+\draw[palrequest] (7.55,-1.95) --
+  node[palmessage] {\textbf{2.} PAL forwards student input}
+  (13.25,-1.95);
+
+\draw[palresponse] (13.25,-3.05) --
+  node[palmessage] {\textbf{3.} Decision + response script}
+  (7.55,-3.05);
+
+\draw[palresponse] (7.55,-4.15) --
+  node[palmessage] {\textbf{4.} PAL reads the script aloud}
+  (1.85,-4.15);
+\end{tikzpicture}
+\end{frame}
+
+% Slide 18: live demonstration placeholder.
+\begin{frame}{Live Demonstration}
+\centering
+\vfill
+{\Huge\color{HopkinsBlue}\textbf{Digital Professor in Action}\par}
+\vspace{.7em}
+{\large From course setup to targeted student support\par}
+\vspace{1.1em}
+\begin{columns}[c,onlytextwidth]
+\column{.22\textwidth}\centering
+{\Large\color{SpiritBlue}\textbf{1}}\par
+\small Upload course materials
+\column{.04\textwidth}\centering
+{\small\color{Muted}$\rightarrow$}
+\column{.22\textwidth}\centering
+{\Large\color{SpiritBlue}\textbf{2}}\par
+\small Ask for tutoring help
+\column{.04\textwidth}\centering
+{\small\color{Muted}$\rightarrow$}
+\column{.22\textwidth}\centering
+{\Large\color{SpiritBlue}\textbf{3}}\par
+\small Complete an assessment
+\column{.04\textwidth}\centering
+{\small\color{Muted}$\rightarrow$}
+\column{.22\textwidth}\centering
+{\Large\color{SpiritBlue}\textbf{4}}\par
+\small Review learning evidence
+\end{columns}
+\vfill
+{\footnotesize\color{Muted}Switch to the live application after this slide.}
+\end{frame}
+
+% Slide 19: AI-assisted development.
+\begin{frame}{Applying AI to SWE}
+\centering
+\small\textit{``An all-capable intern is only as effective as the engineer directing it.''}
+\vspace{.55em}
+\begin{columns}[T,onlytextwidth]
+\column{.48\textwidth}
+\begin{block}{How AI accelerated the work}
+\footnotesize\setlength{\itemsep}{3pt}
+\begin{itemize}
+  \item AI drafted boilerplate code and repeated schema or test structures
+  \item AI produced first-pass documentation and debugging options
+  \item Rapid drafts let us compare implementation approaches sooner
+  \item AI often moved a task quickly toward a workable first version
+\end{itemize}
+\end{block}
+\column{.48\textwidth}
+\begin{block}{How engineering direction made it useful}
+\footnotesize\setlength{\itemsep}{3pt}
+\begin{itemize}
+  \item ``Specs'' defined ownership, inputs, outputs, expected behavior, and failure cases
+  \item We reviewed complete changes instead of accepting plausible code
+  \item We tested edge cases and resolved conflicts between modules
+  \item Peer review and end-to-end tests determined what could merge
+\end{itemize}
+\end{block}
+\end{columns}
+\vspace{.35em}
+\begin{exampleblock}{What we learned}
+\footnotesize
+AI capabilities are advancing rapidly. Harnessing that speed requires clear specifications, critical review, and enough technical understanding to verify the result.
+\end{exampleblock}
+\end{frame}
+
+% ══════════════════════════════════════════════════════════════
+%  CURRENT ACHIEVEMENTS
+% ══════════════════════════════════════════════════════════════
+
+% ── 15. ACHIEVEMENTS ──────────────────────────────────────────
+\begin{frame}{Here's what we achieved:}
+\small\textbf{A web-based, source-grounded, transparent Digital Professor}
+\vspace{.45em}
+\begin{columns}[T,onlytextwidth]
+\column{.48\textwidth}
+\begin{exampleblock}{Student experience}
+\footnotesize\setlength{\itemsep}{3pt}
+\begin{itemize}
+  \item Ask questions using text, equations, handwriting, or speech
+  \item Receive tutoring grounded in uploaded course material with source links
+  \item Complete topic-focused or course-wide assessments
+  \item Receive feedback that separates correct work, partial understanding, mistakes, and missing evidence
+  \item Continue the same learning session through text or the optional digital avatar
+\end{itemize}
+\end{exampleblock}
+\column{.48\textwidth}
+\begin{block}{Instructor experience}
+\footnotesize\setlength{\itemsep}{3pt}
+\begin{itemize}
+  \item Build course context from a syllabus and assigned learning materials
+  \item Generate a question bank from lecture notes rather than course logistics
+  \item Review concepts that need reinforcement, have mixed evidence, or lack enough evidence
+  \item Trace tutoring and assessment results back to course passages
+  \item Inspect class summaries without exposing student names
+\end{itemize}
+\end{block}
+\end{columns}
+\end{frame}
+
+% ══════════════════════════════════════════════════════════════
+%  CHALLENGES & LIMITATIONS
+% ══════════════════════════════════════════════════════════════
+
+% ── 16. CHALLENGES ────────────────────────────────────────────
+\begin{frame}{But there's a catch!}
+\centering
+\small\textbf{We have not yet established real performance.}
+\vspace{.35em}
+\begin{columns}[T,onlytextwidth]
+\column{.32\textwidth}
+\begin{alertblock}{Input and grounding}
+\footnotesize\setlength{\itemsep}{3pt}
+\begin{itemize}
+  \item Noisy inputs can change mathematical meaning
+  \item Retrieval can miss the best-supported passage
+  \item Some generated questions can be vague or unrelated
+\end{itemize}
+\end{alertblock}
+
+\column{.32\textwidth}
+\begin{alertblock}{Evidence of learning}
+\footnotesize\setlength{\itemsep}{3pt}
+\begin{itemize}
+  \item We have not yet measured learning gains with real students
+  \item Difficulty and progress decisions currently rely on heuristics
+  \item Class summaries identify struggling concepts but not every underlying cause
+\end{itemize}
+\end{alertblock}
+
+\column{.32\textwidth}
+\begin{alertblock}{Operational scope}
+\footnotesize\setlength{\itemsep}{3pt}
+\begin{itemize}
+  \item Model latency and cost vary with the provider, course size, and usage
+  \item The system lacks a student login system or LMS integration
+  \item Generalization across different courses has not been studied
+\end{itemize}
+\end{alertblock}
+\end{columns}
+\vspace{.55em}
+\centering\small
+The system demonstrates technical integration. Educational studies must establish learning impact.
+\end{frame}
+
+% ══════════════════════════════════════════════════════════════
+%  FUTURE WORK
+% ══════════════════════════════════════════════════════════════
+
+% ── 17. FUTURE WORK ───────────────────────────────────────────
+\begin{frame}{In the future...}
+\begin{columns}[T,onlytextwidth]
+\column{.31\textwidth}
+\begin{block}{1. Prove educational value}
+\footnotesize
+Run a Calculus I study with an independent reviewer. Use pre- and post-assessments to measure learning, then review the quality and consistency of tutoring decisions.
+\end{block}
+\column{.31\textwidth}
+\begin{block}{2. Deepen adaptation}
+\footnotesize
+Calibrate question difficulty from student performance rather than fixed thresholds. Improve question screening and group recurring anonymous mistake patterns for instructors.
+\end{block}
+\column{.34\textwidth}
+\begin{block}{3. Operate at course scale}
+\footnotesize
+Implement a mass-student assessment mode that assigns common assessments, aggregates results, and highlights class-wide gaps. Track progress over time so instructors can see whether reinforcement improves understanding.
+\end{block}
+\end{columns}
+\vspace{.6em}
+\centering\small
+\textbf{Long-term goal:} let an instructor create a course-aware tutor from existing materials, then see where students need the most support.
+\end{frame}
+
 % ── 8. CC ACHIEVEMENTS & LIMITS ───────────────────────────────
 \begin{frame}{Course Context --- Achievements \& Limitations \hfill{\small\color{Muted}(Ovunc)}}
 \begin{columns}[T,onlytextwidth]
@@ -600,410 +1189,43 @@ Schema v1.1 $\cdot$ validated + flagged automatically
 \end{frame}
 
 % ══════════════════════════════════════════════════════════════
-%  RETRIEVAL ENGINE  (Sean)
-% ══════════════════════════════════════════════════════════════
-
-% ── 9. RETRIEVAL ──────────────────────────────────────────────
-\begin{frame}{Retrieval Engine \hfill{\small\color{Muted}(Sean)}}
-{\footnotesize\color{Muted}\itshape Template for Sean --- fill in the content below.}
-\vspace{.3em}
-\begin{columns}[T,onlytextwidth]
-\column{.48\textwidth}
-\begin{block}{Goal}
-\footnotesize
-Answer one question per tutoring turn: \emph{``What do this course's approved materials say about what the tutor needs right now?''} Return exact passages with stable page/line citations, and report honestly when nothing supports the need.
-\end{block}
-\vspace{.3em}
-\begin{block}{Architecture}
-\scriptsize\setlength{\itemsep}{1pt}
-\begin{itemize}
-  \item Retrieval is a \textbf{tool call} (\texttt{search\_course\_materials}), not a fixed pipeline stage
-  \item Main AI model decides \emph{when} to call it via a grounding-policy table
-  \item Search plan: validated JSON (concept, evidence type, query text); code checks and repairs it
-  \item Hybrid search: \textbf{BM25} keyword + \textbf{semantic embeddings}; citation-checked before delivery
-\end{itemize}
-\end{block}
-\column{.48\textwidth}
-\begin{block}{Key outputs}
-\footnotesize\setlength{\itemsep}{1pt}
-\begin{itemize}
-  \item \texttt{GroundingBundle}: passages + \texttt{page\_number}, \texttt{line\_start/end}, \texttt{highlight\_url}
-  \item Explicit status per need: \emph{found / not found / clarify}
-  \item Every passage tied to a \texttt{content\_version} for reproducibility
-\end{itemize}
-\end{block}
-\vspace{.3em}
-\begin{alertblock}{Limitations}
-\footnotesize\setlength{\itemsep}{1pt}
-\begin{itemize}
-  \item {\color{Muted}\itshape [Sean: add retrieval-specific limitations here]}
-  \item Retrieval quality depends on chunk quality from ingestion
-  \item Re-ranking adds latency; similarity thresholds require tuning per course
-\end{itemize}
-\end{alertblock}
-\end{columns}
-\end{frame}
-
-% ══════════════════════════════════════════════════════════════
-%  STUDENT INTERACTION & TUTORING ENGINE  (Jonathan)
-% ══════════════════════════════════════════════════════════════
-
-% ── 10. INTERACTION ───────────────────────────────────────────
-\begin{frame}{Student Interaction \& Tutoring Engine \hfill{\small\color{Muted}(Jonathan)}}
-\footnotesize\textbf{Goal:} capture student work faithfully, build factual evidence, and coordinate one tutoring turn without moving diagnosis into the Interaction layer.
-\vspace{.2em}
-\begin{columns}[T,onlytextwidth]
-\column{.47\textwidth}
-\begin{block}{Student input and evidence contract}
-\scriptsize\setlength{\itemsep}{0pt}
-\begin{itemize}
-  \item \textbf{Typed text and \LaTeX:} preserve the exact characters and bypass recognition
-  \item \textbf{Handwriting or stylus:} retain the image, OCR candidate, alternatives, ambiguity regions, and confirmed correction
-  \item \textbf{Voice and avatar:} route the editable transcript through the same evidence path
-  \item \textbf{StudentEvidence:} confirmed content, modality, provenance, timestamps, and links to the session, question, attempt, and prior action
-  \item Evidence remains factual: it contains no correctness, misconception, or mastery label
-\end{itemize}
-\end{block}
-\column{.51\textwidth}
-\begin{block}{Tutoring turn coordination}
-\scriptsize\setlength{\itemsep}{0pt}
-\begin{itemize}
-  \item Receive validated \texttt{StudentEvidence}, \texttt{QuestionSchema}, Course Context, and retrieved passages
-  \item Compare the response with the expected approach and prerequisites; update evidence-linked gaps in \texttt{LearnerState}
-  \item Select a structured \texttt{TutoringAction}: probe, hint, explanation, prerequisite check, retry, comprehension check, or wrap-up
-  \item Run a scoped SymPy check for supported symbolic answers; an inconclusive check does not become a correctness claim
-  \item Send the action to Delivery, record the \texttt{DeliveryResult}, and link the next response to the action that prompted it
-\end{itemize}
-\end{block}
-\end{columns}
-\vspace{.15em}
-{\scriptsize
-\textbf{\color{OkGreen}Guardrails:} no silent mathematical correction. Meaning-changing ambiguity blocks semantic use. Recognition and handoff failures preserve the original submission and appear in the trace.\par
-\textbf{\color{WarnAmber}Limits:} recognition depends on input quality and provider support. Symbolic checking covers selected forms. Tutoring effectiveness still needs evaluation with real students.
-}
-\end{frame}
-
-% ── 11. ADAPTIVE ASSESSMENT ───────────────────────────────────
-\begin{frame}{Adaptive Assessment \hfill{\small\color{Muted}(Jonathan)}}
-\footnotesize\textbf{Goal:} reinforce course concepts with source-grounded questions whose difficulty responds to the student's demonstrated performance.
-\vspace{.2em}
-\begin{columns}[T,onlytextwidth]
-\column{.49\textwidth}
-\begin{block}{Question bank and assessment cycle}
-\scriptsize\setlength{\itemsep}{0pt}
-\begin{itemize}
-  \item Generate and freeze up to three questions per supported concept from Course Context and lecture-note-first retrieval. The syllabus defines scope but supplies no question content
-  \item Support multiple-choice, true/false, and open-ended text or equation responses
-  \item Present one active question at a time and capture the answer through the \texttt{StudentEvidence} pipeline
-  \item Evaluate against a frozen answer key and weighted rubric, then report correct, partial, incorrect, unsupported, and omitted elements
-  \item Return passage-level citations and reveal the supported answer only after the final unsuccessful attempt
-\end{itemize}
-\end{block}
-\column{.49\textwidth}
-\begin{block}{Adaptation and progress tracking}
-\scriptsize\setlength{\itemsep}{0pt}
-\begin{itemize}
-  \item Combine rubric score, response time, retry count, tutoring/assessment history, and the student's difficulty rating
-  \item Keep difficulty on a transparent 1--5 scale and change it by at most one level per completed question
-  \item Offer topic-scoped practice and a 20-question course-wide mode; generate missing supported topics on demand
-  \item Mark a concept provisionally demonstrated after at least two observations, mean score $\geq0.80$, and no score $<0.65$
-  \item Send the completed evaluation to the Tutoring Engine so it can choose a hint, retry, explanation, or follow-up problem
-\end{itemize}
-\end{block}
-\end{columns}
-\vspace{.15em}
-{\scriptsize
-\textbf{\color{OkGreen}Implemented:} persistent banks and pseudonymous progress, provider-backed generation and grading, topic and course-wide sessions, page/line source links, and activity logging.\par
-\textbf{\color{WarnAmber}Still to validate:} reject malformed generated questions more strictly, allow supported-topic fallback when Course Context is incomplete, and test difficulty rules and provisional thresholds with students.
-}
-\end{frame}
-
-% ══════════════════════════════════════════════════════════════
-%  TAVUS DIGITAL AVATAR  (Yining)
-% ══════════════════════════════════════════════════════════════
-
-% ── 12. TAVUS ─────────────────────────────────────────────────
-\begin{frame}{Tavus and the Digital Avatar \hfill{\small\color{Muted}(Yining)}}
-{\footnotesize\color{Muted}\itshape Template for Yining --- fill in the content below.}
-\vspace{.3em}
-\begin{columns}[T,onlytextwidth]
-\column{.48\textwidth}
-\begin{block}{Goal}
-\footnotesize
-Provide a real-time, face-to-face tutoring experience through a digital-human channel, making the interaction feel more like talking to a professor than typing into a chat box.
-\end{block}
-\vspace{.3em}
-\begin{block}{Architecture}
-\footnotesize\setlength{\itemsep}{1pt}
-\begin{itemize}
-  \item Tavus API: creates a persistent digital-human video session
-  \item \textbf{Signed context tokens}: server-side session state passed to Tavus via HMAC-signed opaque tokens (no raw session data crosses the wire)
-  \item Custom LLM routing: Tavus delegates generation back to our tutoring pipeline
-  \item Browser microphone for voice input; existing text path as fallback
-\end{itemize}
-\end{block}
-\column{.48\textwidth}
-\begin{block}{Features}
-\footnotesize\setlength{\itemsep}{1pt}
-\begin{itemize}
-  \item {\color{Muted}\itshape [Yining: describe what the avatar demo shows]}
-  \item Seamless fallback: without an active Tavus deployment the text and browser-mic paths work normally
-  \item Same tutoring engine beneath: the avatar delivers the same grounded, Socratic response as the text interface
-\end{itemize}
-\end{block}
-\vspace{.3em}
-\begin{alertblock}{Limitations}
-\footnotesize\setlength{\itemsep}{1pt}
-\begin{itemize}
-  \item Requires active Tavus API deployment and credentials
-  \item Latency higher than text-only path
-  \item {\color{Muted}\itshape [Yining: add your limitations]}
-\end{itemize}
-\end{alertblock}
-\end{columns}
-\end{frame}
-
-% ══════════════════════════════════════════════════════════════
-%  AI-ASSISTED DEVELOPMENT
-% ══════════════════════════════════════════════════════════════
-
-% ── 13. DEVELOPMENT PROCESS ───────────────────────────────────
-\begin{frame}{AI-Assisted Software Development Process}
-\begin{columns}[T,onlytextwidth]
-\column{.48\textwidth}
-\begin{block}{How we built it}
-\footnotesize\setlength{\itemsep}{2pt}
-\begin{itemize}
-  \item \textbf{Specification-driven:} every module has a written spec (\texttt{specs/}) before code is written; LLMs generate code that must satisfy the spec's contracts
-  \item \textbf{Jira for task tracking:} JDP-xx tickets map 1-to-1 to branches and PRs; no code merges without a ticket
-  \item \textbf{GitHub pull-request workflow:} required review, linked spec, and passing tests before merge
-  \item \textbf{Claude Code as primary AI coding tool:} spec $\to$ implementation, debugging, and test generation
-\end{itemize}
-\end{block}
-\column{.48\textwidth}
-\begin{block}{What worked well}
-\footnotesize\setlength{\itemsep}{2pt}
-\begin{itemize}
-  \item Explicit interface contracts (\texttt{interfaces.md}) prevented the classic ``my module works, the integration is broken'' problem
-  \item AI-generated boilerplate (validators, schema checkers, test harnesses) freed time for design decisions
-  \item Parallel spec ownership: each person wrote their module's spec, then reviewed the adjacent one
-\end{itemize}
-\end{block}
-\vspace{.3em}
-\begin{alertblock}{What we would do differently}
-\footnotesize\setlength{\itemsep}{1pt}
-\begin{itemize}
-  \item Earlier end-to-end integration testing --- module stubs hid interface mismatches until late
-  \item {\color{Muted}\itshape [Team: add additional reflections]}
-\end{itemize}
-\end{alertblock}
-\end{columns}
-\end{frame}
-
-% ══════════════════════════════════════════════════════════════
-%  COMPETITIVE ANALYSIS  (Yining)
-% ══════════════════════════════════════════════════════════════
-
-% ── 14. COMPETITIVE ANALYSIS ──────────────────────────────────
-\begin{frame}{Competitive / Comparative Analysis \hfill{\small\color{Muted}(Yining)}}
-\vspace{.2em}
-\renewcommand{\arraystretch}{1.35}
-\footnotesize
-\begin{tabular}{p{2.4cm} p{2.6cm} p{2.3cm} p{2.3cm} p{2.9cm}}
-\toprule
-\color{HopkinsBlue}\textbf{Product} &
-\color{HopkinsBlue}\textbf{Course-grounded} &
-\color{HopkinsBlue}\textbf{Cites sources} &
-\color{HopkinsBlue}\textbf{No give-away} &
-\color{HopkinsBlue}\textbf{Adaptive \& multi-modal}\\
-\midrule
-\textbf{Digital Professor} &
-\cellcolor{LightGreen}\textcolor{OkGreen}{\textbf{Your syllabus \& notes}} &
-\cellcolor{LightGreen}\textcolor{OkGreen}{\textbf{Exact page \& line}} &
-\cellcolor{LightGreen}\textcolor{OkGreen}{\textbf{By design}} &
-\cellcolor{LightGreen}\textcolor{OkGreen}{\textbf{Text, \LaTeX, writing, voice, avatar}}\\
-Khan Academy (Khanmigo) &
-\cellcolor{LightAmber}\textcolor{WarnAmber}{\textbf{Khan content only}} &
-\cellcolor{LightAmber}\textcolor{WarnAmber}{\textbf{Partial}} &
-\cellcolor{LightGreen}\textcolor{OkGreen}{\textbf{Yes}} &
-\cellcolor{LightAmber}\textcolor{WarnAmber}{\textbf{Text only}}\\
-ChatGPT / general LLMs &
-\cellcolor{LightRed}No &
-\cellcolor{LightRed}No &
-\cellcolor{LightRed}No &
-\cellcolor{LightAmber}\textcolor{WarnAmber}{\textbf{Text + images}}\\
-Wolfram Alpha &
-\cellcolor{LightRed}No &
-\cellcolor{LightRed}No (steps only) &
-\cellcolor{LightRed}Gives answer &
-\cellcolor{LightRed}Limited\\
-Chegg Tutors &
-\cellcolor{LightRed}No &
-\cellcolor{LightRed}No &
-\cellcolor{LightRed}Variable &
-\cellcolor{LightRed}Human, unscalable\\
-Carnegie Learning &
-\cellcolor{LightAmber}\textcolor{WarnAmber}{\textbf{K-12 only}} &
-\cellcolor{LightAmber}\textcolor{WarnAmber}{\textbf{Own curriculum}} &
-\cellcolor{LightGreen}\textcolor{OkGreen}{\textbf{Yes}} &
-\cellcolor{LightAmber}\textcolor{WarnAmber}{\textbf{Limited modalities}}\\
-\bottomrule
-\end{tabular}
-\vspace{.5em}
-
-\small\textbf{Key differentiator:} Digital Professor is the only system that \emph{reads your specific course's materials} and forces every answer to be grounded in them --- not in general internet knowledge.
-
-\vspace{.2em}
-{\footnotesize\color{Muted}\itshape Yining: supplement with product screenshots or usage statistics where available.}
-\end{frame}
-
-% ══════════════════════════════════════════════════════════════
-%  CURRENT ACHIEVEMENTS
-% ══════════════════════════════════════════════════════════════
-
-% ── 15. ACHIEVEMENTS ──────────────────────────────────────────
-\begin{frame}{Current Achievements}
-\begin{columns}[T,onlytextwidth]
-\column{.50\textwidth}
-\begin{exampleblock}{What works end-to-end today}
-\footnotesize\setlength{\itemsep}{1pt}
-\begin{itemize}
-  \item Syllabus + textbook/notes $\to$ full knowledge base in $\approx$50\,s
-  \item Calculus question via text, \LaTeX, or handwriting $\to$ Socratic, source-cited response
-  \item Math verified by SymPy before delivery; no step given away
-  \item Adaptive assessment: auto-generated bank, topic-scoped practice, cross-session mastery
-  \item Tavus digital-avatar channel (live with API key)
-  \item Full pipeline view + session trace for review
-\end{itemize}
-\end{exampleblock}
-\column{.46\textwidth}
-\begin{block}{Key implementation milestones}
-\scriptsize
-\renewcommand{\arraystretch}{1.1}
-\begin{tabular}{@{}lp{3.8cm}@{}}
-\toprule
-\color{HopkinsBlue}\textbf{JDP} & \color{HopkinsBlue}\textbf{Milestone}\\
-\midrule
-JDP-40/56 & Course Context + Stage B ingestion integrated\\
-JDP-42    & Retrieval as tool call (spec + impl)\\
-JDP-54/55 & Tutoring engine + integrated demo\\
-JDP-56    & Voice intake, \LaTeX\ rendering, full UI\\
-JDP-57    & Adaptive assessment module\\
-JDP-59/60 & Topic-scoped sessions + on-demand generation\\
-\bottomrule
-\end{tabular}
-\end{block}
-\end{columns}
-\vspace{.25em}
-\begin{block}{Demo flow (2 min)}
-\scriptsize
-\textbf{1.}~Upload Calculus I syllabus + Neuhauser textbook\enspace
-\textbf{2.}~Watch Course Context generate ($\approx$50\,s)\enspace
-\textbf{3.}~Ask: ``Help me with $\int x\cos x\,dx$''\enspace
-\textbf{4.}~Show Socratic hints + page citation\enspace
-\textbf{5.}~Launch topic-scoped assessment on Integration by Parts
-\end{block}
-\end{frame}
-
-% ══════════════════════════════════════════════════════════════
-%  CHALLENGES & LIMITATIONS
-% ══════════════════════════════════════════════════════════════
-
-% ── 16. CHALLENGES ────────────────────────────────────────────
-\begin{frame}{Challenges \& Limitations}
-\begin{columns}[T,onlytextwidth]
-\column{.48\textwidth}
-\begin{alertblock}{Technical limitations}
-\footnotesize\setlength{\itemsep}{2pt}
-\begin{itemize}
-  \item \textbf{Latency:} full CC pipeline $\approx$50\,s; individual tutoring turns $\approx$3--8\,s depending on retrieval + grading
-  \item \textbf{LLM costs:} question bank generation is an LLM-heavy offline step; costs grow with course size
-  \item \textbf{Retrieval accuracy:} embedding quality and chunk boundaries directly affect grounding; misses are possible
-  \item \textbf{Handwriting recognition:} accuracy varies with image quality; confidence thresholds need tuning
-  \item \textbf{Math beyond Calculus:} SymPy verification is not universal; symbolic equivalence is hard for multi-step problems
-\end{itemize}
-\end{alertblock}
-\column{.48\textwidth}
-\begin{alertblock}{Product \& research limitations}
-\footnotesize\setlength{\itemsep}{2pt}
-\begin{itemize}
-  \item \textbf{Misconceptions are generic:} Stage A difficulty notes come from LLM knowledge, not the specific course's pedagogical history
-  \item \textbf{No real student data:} the system has not been tested with actual students; efficacy is unvalidated
-  \item \textbf{Single-course workspace:} no cross-course or cross-student analytics yet
-  \item \textbf{Tavus requires an external deployment:} the avatar channel is optional and not always available
-  \item \textbf{No student accounts:} pseudonymous IDs only; no authentication or LMS integration
-\end{itemize}
-\end{alertblock}
-\end{columns}
-\end{frame}
-
-% ══════════════════════════════════════════════════════════════
-%  FUTURE WORK
-% ══════════════════════════════════════════════════════════════
-
-% ── 17. FUTURE WORK ───────────────────────────────────────────
-\begin{frame}{Future Work}
-\begin{columns}[T,onlytextwidth]
-\column{.31\textwidth}
-\begin{block}{1. Validate with real students}
-\footnotesize
-Run a pilot with actual Calculus I students. Measure: does the tutor improve exam performance? Does grounding help or slow students down? Independent math reviewer sign-off on tutoring decisions.
-\end{block}
-\column{.31\textwidth}
-\begin{block}{2. Generalise beyond Calculus}
-\footnotesize
-Test Course Context generation on a non-math course (e.g.\ Biology, Economics). Identify structural assumptions baked into the ingestion pipeline that need generalising.
-\end{block}
-\column{.34\textwidth}
-\begin{block}{3. Towards a product}
-\footnotesize
-LMS integration (Canvas/Blackboard), student authentication, instructor analytics dashboard, long-running session persistence, and cost optimisation (cached embeddings, provider-agnostic routing). Research direction: can the tutor's misconception library be crowd-sourced from real session traces?
-\end{block}
-\end{columns}
-\vspace{.6em}
-\centering\small
-\textbf{Longer-term:} an AI tutoring product that any instructor can deploy in a day\\
-by uploading their existing course materials --- no content authoring required.
-\end{frame}
-
-% ══════════════════════════════════════════════════════════════
 %  LEARNING OUTCOMES
 % ══════════════════════════════════════════════════════════════
 
-% ── 18. LEARNING OUTCOMES ─────────────────────────────────────
-\begin{frame}{Learning Outcomes \& Personal Growth}
-{\footnotesize\color{Muted}\itshape Each team member should fill in 2--3 bullet points per column.}
-\vspace{.3em}
-\begin{columns}[T,onlytextwidth]
-\column{.32\textwidth}
-\begin{block}{Technical skills gained}
-\footnotesize\setlength{\itemsep}{2pt}
-\begin{itemize}
-  \item Specification-driven LLM application development --- writing contracts before writing code
-  \item RAG system design: chunking, embedding, citation checking
-  \item {\color{Muted}\itshape [Each member: add 1--2 specific skills]}
-\end{itemize}
-\end{block}
-\column{.32\textwidth}
-\begin{block}{Product \& process skills}
-\footnotesize\setlength{\itemsep}{2pt}
-\begin{itemize}
-  \item Jira + GitHub as a team workflow: branch-per-ticket, PR review, merge discipline
-  \item How to scope an AI product: ``what must the LLM decide'' vs.\ ``what can code decide deterministically''
-  \item {\color{Muted}\itshape [Each member: add reflections]}
-\end{itemize}
-\end{block}
-\column{.33\textwidth}
-\begin{block}{How we would resume / pitch this}
-\footnotesize\setlength{\itemsep}{2pt}
-\begin{itemize}
-  \item \textbf{Resume:} \emph{``Built a course-grounded AI tutoring system end-to-end: document ingestion, retrieval, adaptive assessment, digital avatar''}
-  \item \textbf{Interview:} highlight the spec-first process, the provenance system for trust, and the challenge of making retrieval pedagogically sound
-  \item \textbf{Incubator angle:} the Course Context pipeline is a reusable primitive for any EdTech product that needs to reason over course materials
-\end{itemize}
-\end{block}
-\end{columns}
-\end{frame}
+% % ── 18. LEARNING OUTCOMES ─────────────────────────────────────
+% \begin{frame}{Learning Outcomes \& Personal Growth}
+% {\footnotesize\color{Muted}\itshape Each team member should fill in 2--3 bullet points per column.}
+% \vspace{.3em}
+% \begin{columns}[T,onlytextwidth]
+% \column{.32\textwidth}
+% \begin{block}{Technical skills gained}
+% \footnotesize\setlength{\itemsep}{2pt}
+% \begin{itemize}
+%   \item Specification-driven LLM application development --- writing contracts before writing code
+%   \item RAG system design: chunking, embedding, citation checking
+%   \item {\color{Muted}\itshape [Each member: add 1--2 specific skills]}
+% \end{itemize}
+% \end{block}
+% \column{.32\textwidth}
+% \begin{block}{Product \& process skills}
+% \footnotesize\setlength{\itemsep}{2pt}
+% \begin{itemize}
+%   \item Jira + GitHub as a team workflow: branch-per-ticket, PR review, merge discipline
+%   \item How to scope an AI product: ``what must the LLM decide'' vs.\ ``what can code decide deterministically''
+%   \item {\color{Muted}\itshape [Each member: add reflections]}
+% \end{itemize}
+% \end{block}
+% \column{.33\textwidth}
+% \begin{block}{How we would resume / pitch this}
+% \footnotesize\setlength{\itemsep}{2pt}
+% \begin{itemize}
+%   \item \textbf{Resume:} \emph{``Built a course-grounded AI tutoring system end-to-end: document ingestion, retrieval, adaptive assessment, digital avatar''}
+%   \item \textbf{Interview:} highlight the spec-first process, the provenance system for trust, and the challenge of making retrieval pedagogically sound
+%   \item \textbf{Incubator angle:} the Course Context pipeline is a reusable primitive for any EdTech product that needs to reason over course materials
+% \end{itemize}
+% \end{block}
+% \end{columns}
+% \end{frame}
 
 % ── 19. Q&A ───────────────────────────────────────────────────
 \begin{frame}[plain]
