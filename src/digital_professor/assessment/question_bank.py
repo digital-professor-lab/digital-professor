@@ -88,12 +88,17 @@ class QuestionBankGenerationError(ValueError):
 def build_question_bank(
     workspace: CourseWorkspace,
     index: CourseRetrievalIndex,
-    provider: QuestionGenerationProvider,
+    provider: QuestionGenerationProvider | None,
     *,
     on_progress: Callable[[int], None] | None = None,
     checkpoint_store: SQLiteAssessmentStore | None = None,
+    concept_ids: frozenset[str] | None = None,
 ) -> dict[str, Any]:
-    """Generate three validated questions per supported Course Context concept."""
+    """Generate three validated questions per supported Course Context concept.
+
+    When *concept_ids* is given only those concepts are generated; existing
+    checkpoints for other concepts are left untouched.
+    """
     course_context = workspace.course_context
     if not isinstance(course_context, dict):
         raise QuestionBankGenerationError(
@@ -103,6 +108,7 @@ def build_question_bank(
         item
         for item in course_context.get("Concept", [])
         if isinstance(item, dict) and isinstance(item.get("id"), str) and item.get("name")
+        and (concept_ids is None or item["id"] in concept_ids)
     ]
     if not concepts:
         raise QuestionBankGenerationError(
@@ -269,7 +275,7 @@ def _evidence_for_concept(
 
 
 def _generate_concept_questions(
-    provider: QuestionGenerationProvider,
+    provider: QuestionGenerationProvider | None,
     *,
     course_context: dict[str, Any],
     concept: dict[str, Any],
@@ -326,6 +332,48 @@ def _generate_concept_questions(
         "\n\nRequired JSON Schema:\n"
         + json.dumps(_QUESTION_BANK_SCHEMA, ensure_ascii=False, separators=(",", ":"))
     )
+    if provider is None:
+        concept_name = concept["name"]
+        summary = concept.get("summary") or f"The key idea is {concept_name}."
+        source_keys = list(source_ids) or ["S1"]
+        return [
+            {
+                "question_type": "multiple_choice",
+                "difficulty_level": 2,
+                "prompt_latex": f"Which statement best describes {concept_name}?",
+                "choices": [
+                    {"choice_id": "A", "content_latex": summary},
+                    {"choice_id": "B", "content_latex": f"Memorize a formula for {concept_name} without explanation."},
+                    {"choice_id": "C", "content_latex": f"Ignore the course evidence for {concept_name}."},
+                    {"choice_id": "D", "content_latex": "Use an unrelated topic."},
+                ],
+                "answer_key": {"correct_choice_ids": ["A"]},
+                "source_passage_ids": [source_ids[key] for key in source_keys[:1]],
+            },
+            {
+                "question_type": "true_false",
+                "difficulty_level": 2,
+                "prompt_latex": f"True or false: {summary}",
+                "choices": [
+                    {"choice_id": "A", "content_latex": "True"},
+                    {"choice_id": "B", "content_latex": "False"},
+                ],
+                "answer_key": {"correct_boolean": True},
+                "source_passage_ids": [source_ids[key] for key in source_keys[:1]],
+            },
+            {
+                "question_type": "open_ended",
+                "difficulty_level": 3,
+                "prompt_latex": f"Explain {concept_name} in your own words and give one course-grounded example.",
+                "choices": [],
+                "answer_key": {
+                    "expected_answer_latex": summary,
+                    "required_elements": [concept_name],
+                },
+                "source_passage_ids": [source_ids[key] for key in source_keys[:1]],
+            },
+        ]
+
     messages = [{"role": "user", "content": json.dumps(scope, ensure_ascii=False)}]
     structured_generate = getattr(provider, "generate_json", None)
     generate = structured_generate if callable(structured_generate) else provider.generate

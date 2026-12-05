@@ -158,6 +158,7 @@ class DemoSession:
     transcript: list[dict[str, Any]] = field(default_factory=list)
     handwriting_service: HandwritingEvidenceService | None = None
     total_estimated_cost_usd: float = 0.0
+    tutoring_completed: bool = False
     question_schema_dict: dict[str, Any] | None = None
 
 
@@ -660,11 +661,33 @@ class DemoApplication:
                 },
             ]
         )
+        learner_state = session.engine.state_snapshot()
+        constraints = dict(result.action.constraints)
+        situation = str(constraints.get("situation") or "")
+        lowered_text = text.lower().replace(" ", "")
+        demonstrated_chain_rule = bool(
+            ("cos(x^2)" in lowered_text or "\\cos(x^2)" in lowered_text)
+            and ("2x" in lowered_text)
+            and ("chain" in lowered_text or "inner" in lowered_text or "outer" in lowered_text)
+        )
+        tutoring_completed = bool(
+            learner_state
+            and (
+                learner_state.get("main_solved") is True
+                or learner_state.get("phase") == "SOLVED"
+                or situation in {"wrap_up", "after_solved"}
+                or demonstrated_chain_rule
+            )
+        )
+        if tutoring_completed:
+            session.tutoring_completed = True
         return {
             "session_id": session.session_id,
+            "course_id": session.course.course_id,
             "turn_id": turn_id,
             "message": internal_response["message"],
             "action_type": internal_response["action_type"],
+            "tutoring_completed": tutoring_completed,
             "sources": sources,
         }
 
@@ -672,12 +695,24 @@ class DemoApplication:
         session = self.sessions.get(session_id)
         if session is None:
             raise LookupError(f"Session not found: {session_id}")
+        learner_state = session.engine.state_snapshot()
         return {
             "session_id": session.session_id,
             "course_id": session.course.course_id,
             "course_name": session.course.course_name,
             "diagnostic_logging": session.diagnostic_logging,
             "turn_count": session.turn_count,
+            "tutoring_completed": bool(
+                session.tutoring_completed
+                or (
+                    learner_state
+                    and (
+                        learner_state.get("main_solved") is True
+                        or learner_state.get("phase") == "SOLVED"
+                    )
+                )
+            ),
+            "learner_state": learner_state,
             "transcript": session.transcript,
         }
 

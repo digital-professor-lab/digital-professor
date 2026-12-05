@@ -981,12 +981,18 @@ def _check_course_consistency(
     uncertain: list[str] = []
     conflicts: list[str] = []
     for document in documents:
+        doc_type = _classify_filename_quick(document.filename)
+        # Textbooks and unclassified files are general references. Course numbers
+        # on their first pages are unreliable (ISBN fragments, library codes, section
+        # numbers all match \d{3}.\d{3}). Only lecture notes are course-specific
+        # enough to check against the syllabus course number.
+        is_general_reference = doc_type in {"textbook", "other"}
         header_lines = [line for page in document.pages[:5] for line in page][:25]
         head = "\n".join(header_lines)
         observed_number = _course_number(head)
         observed_title = _explicit_course_title(head, observed_number)
         observed_tokens = _identity_tokens(observed_title)
-        if expected_number and observed_number:
+        if expected_number and observed_number and not is_general_reference:
             if expected_number != _canonical_course_number(observed_number):
                 conflicts.append(
                     f"{document.filename} identifies course {observed_number}, "
@@ -997,10 +1003,18 @@ def _check_course_consistency(
             continue
         if expected_tokens and observed_tokens:
             if expected_tokens.isdisjoint(observed_tokens):
-                conflicts.append(
-                    f"{document.filename} identifies '{observed_title}', "
-                    f"which does not match syllabus course '{course_name}'."
-                )
+                if is_general_reference:
+                    # General references use their own titles; a token mismatch with
+                    # the syllabus course name is not a reliable conflict signal.
+                    uncertain.append(
+                        f"{document.filename}: title signal does not match syllabus "
+                        "course name but file is a general reference; included with review recommended"
+                    )
+                else:
+                    conflicts.append(
+                        f"{document.filename} identifies '{observed_title}', "
+                        f"which does not match syllabus course '{course_name}'."
+                    )
             else:
                 verified.append(f"{document.filename}: matching course title signal")
             continue

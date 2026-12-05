@@ -155,3 +155,34 @@ class LocalRubricGrader(LocalSemanticModel):
             label = {"full": "met", "partial": "partly met", "wrong": "contradicted", "missing": "not addressed"}[verdict]
             groups[verdict].append(f"Idea {key}: {label}." + (f" Your words: {excerpt[:160]}" if verdict != "missing" else ""))
         return RubricJudgment(tuple(groups["full"]), tuple(groups["partial"]), tuple(groups["wrong"]), tuple(groups["missing"]))
+
+
+class ProviderRubricGrader(LocalRubricGrader):
+    """Rubric grader backed by the configured LLM provider instead of local Ollama."""
+
+    def __init__(self, provider: Any) -> None:
+        self._provider = provider
+
+    def _request(
+        self, messages: list[dict[str, str]], schema: dict[str, Any], *, constrained: bool
+    ) -> dict[str, Any]:
+        if sum(len(m["content"].encode("utf-8")) for m in messages) > 24000:
+            raise SemanticCheckError("Evidence exceeds the verification context budget.")
+        if messages and messages[0]["role"] == "system":
+            system = messages[0]["content"]
+            chat_messages = messages[1:]
+        else:
+            system = "Return only valid JSON."
+            chat_messages = messages
+        try:
+            result = self._provider.generate_json(system=system, messages=chat_messages)
+        except Exception as error:
+            raise SemanticCheckError(f"Provider grading call failed: {error}") from error
+        if not result.text.strip():
+            raise SemanticCheckError("Provider returned no grading content.")
+        try:
+            value = json.loads(result.text)
+            Draft202012Validator(schema).validate(value)
+        except (json.JSONDecodeError, KeyError, TypeError, ValidationError) as error:
+            raise SemanticCheckError("Provider returned an invalid grading record.") from error
+        return value

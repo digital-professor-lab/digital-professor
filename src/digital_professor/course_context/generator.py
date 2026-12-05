@@ -101,11 +101,22 @@ class CourseContextGenerator:
         _log.info("CourseContext: generating %d module(s) in parallel…", total)
 
         def _run_module(idx: int, module: dict) -> tuple[int, dict]:
-            _log.info("CourseContext: module %d/%d started — %s", idx, total, module.get("title", module.get("id")))
-            res = generate_module(syllabus_text, prompt, course, modules, module, [], llm)
-            res = _normalize_module_result(res, module)
-            _log.info("CourseContext: module %d/%d done — %s", idx, total, module.get("title", module.get("id")))
-            return idx, res
+            mid = module.get("title", module.get("id"))
+            _log.info("CourseContext: module %d/%d started — %s", idx, total, mid)
+            last_exc: Exception = RuntimeError("unreachable")
+            for attempt in range(3):
+                try:
+                    res = generate_module(syllabus_text, prompt, course, modules, module, [], llm)
+                    res = _normalize_module_result(res, module)
+                    _log.info("CourseContext: module %d/%d done — %s", idx, total, mid)
+                    return idx, res
+                except GenerationError as exc:
+                    last_exc = exc
+                    _log.warning(
+                        "CourseContext: module %r attempt %d/3 failed — %s",
+                        module.get("id"), attempt + 1, exc,
+                    )
+            raise last_exc
 
         results_by_index: dict[int, dict] = {}
         module_failures: list[str] = []
@@ -133,6 +144,7 @@ class CourseContextGenerator:
         if not cc.get("Concept"):
             raise CourseContextGenerationError("Assembly produced no Concepts")
         _strip_dangling_prerequisites(cc)
+        _strip_unknown_cc_fields(cc)
 
         _log.info("CourseContext: adding cross-module prerequisites…")
         try:
@@ -216,6 +228,32 @@ def _strip_dangling_prerequisites(cc: dict) -> None:
             continue
         prereqs = concept.get("prerequisite_ids") or []
         concept["prerequisite_ids"] = [p for p in prereqs if p in known]
+
+
+_ALLOWED_FIELDS: dict[str, frozenset[str]] = {
+    "Course": frozenset({"id", "title", "level", "assumed_background", "module_ids", "provenance"}),
+    "Module": frozenset({"id", "course_id", "title", "goal", "concept_ids", "provenance"}),
+    "Concept": frozenset({"id", "module_id", "name", "summary", "prerequisite_ids", "difficulty_notes", "provenance"}),
+}
+
+
+def _strip_unknown_cc_fields(cc: dict) -> None:
+    """Remove any LLM-hallucinated extra fields from Course/Module/Concept records."""
+    if isinstance(cc.get("Course"), dict):
+        allowed = _ALLOWED_FIELDS["Course"]
+        for k in list(cc["Course"]):
+            if k not in allowed:
+                _log.debug("Stripping unknown Course field %r", k)
+                del cc["Course"][k]
+    for record_type in ("Module", "Concept"):
+        allowed = _ALLOWED_FIELDS[record_type]
+        for rec in cc.get(record_type) or []:
+            if not isinstance(rec, dict):
+                continue
+            for k in list(rec):
+                if k not in allowed:
+                    _log.debug("Stripping unknown %s field %r from %r", record_type, k, rec.get("id"))
+                    del rec[k]
 
 
 def validate_and_flag(cc: dict) -> tuple[str, dict | None]:

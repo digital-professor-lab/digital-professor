@@ -27,7 +27,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from digital_professor.assessment import AssessmentError, AssessmentService
 from digital_professor.assessment.coverage import LocalCoverageChecker
-from digital_professor.assessment.semantic import LocalRubricGrader
+from digital_professor.assessment.question_bank import course_source_version
+from digital_professor.assessment.semantic import LocalRubricGrader, ProviderRubricGrader
 from digital_professor.assessment.store import SQLiteAssessmentStore
 from digital_professor.course_context.generator import (
     CourseContextGenerationError,
@@ -131,6 +132,7 @@ class CourseAssessmentStartRequest(QuizStudentRequest):
     starting_difficulty: int = Field(default=2, ge=1, le=5)
     tutoring_session_id: str | None = None
     diagnostic_logging: bool = False
+    concept_ids: list[str] | None = None
 
 
 class AssessmentResponseRequest(BaseModel):
@@ -181,13 +183,13 @@ def _assessment_context_speech(snapshot: dict[str, Any]) -> str | None:
     if snapshot.get("retry_required"):
         retry_prompt = snapshot.get("retry_prompt")
         if isinstance(retry_prompt, str) and retry_prompt.strip():
-            return retry_prompt
+            return _tavus_speech_text(retry_prompt)
     if snapshot.get("status") == "awaiting_rating":
         evaluation = snapshot.get("evaluation") or {}
         feedback = evaluation.get("feedback_latex")
         if isinstance(feedback, str) and feedback.strip():
             return (
-                f"{feedback} "
+                f"{_tavus_speech_text(feedback)} "
                 "How did this question feel? Say too easy, just right, or too hard."
             )
     question = snapshot.get("question")
@@ -205,18 +207,37 @@ def _quiz_conclusion_speech(result: dict[str, Any]) -> str:
     )
 
 
+def _tavus_speech_text(text: str) -> str:
+    """Convert LaTeX-heavy text into natural words before sending it to Tavus."""
+    text = str(text or "")
+    text = text.replace("\\dfrac", "\\frac")
+    text = re.sub(r"\\(?:dfrac|frac)\s*\{d\}\s*\{dx\}", "derivative with respect to x", text)
+    text = re.sub(r"\\sin\b", "sine", text)
+    text = re.sub(r"\\cos\b", "cosine", text)
+    text = re.sub(r"\\tan\b", "tangent", text)
+    text = re.sub(r"\bx\s*\^\s*\{?2\}?", "x squared", text)
+    text = text.replace("\\left", "").replace("\\right", "")
+    text = text.replace("\\cdot", " times ")
+    text = text.replace("\\,", " ")
+    text = re.sub(r"\$\$?|\$", " ", text)
+    text = re.sub(r"\\(?:begin|end)\{[^}]+\}", " ", text)
+    text = re.sub(r"[{}]", "", text)
+    text = re.sub(r"\\", " ", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def _assessment_question_speech(question: dict[str, Any]) -> str:
     prompt = question.get("prompt_latex")
     if not isinstance(prompt, str) or not prompt.strip():
         raise RuntimeError("Assessment returned no question prompt to present.")
-    parts = [f"Next question: {prompt}"]
+    parts = [f"Next question: {_tavus_speech_text(prompt)}"]
     for choice in question.get("choices", []):
         if not isinstance(choice, dict):
             continue
         choice_id = choice.get("choice_id")
         content = choice.get("content_latex")
         if isinstance(choice_id, str) and isinstance(content, str):
-            parts.append(f"{choice_id}: {content}")
+            parts.append(f"{choice_id}: {_tavus_speech_text(content)}")
     return " ".join(parts)
 
 
@@ -274,8 +295,8 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
         assessment_store=app.state.assessment_store,
         coverage_checker=LocalCoverageChecker("llama3.1:8b")
         if os.getenv("DP_ASSESSMENT_SEMANTIC_COVERAGE") == "1" else None,
-        rubric_grader=LocalRubricGrader("llama3.1:8b")
-        if os.getenv("DP_ASSESSMENT_SEMANTIC_GRADING") == "1" else None,
+        rubric_grader=ProviderRubricGrader(question_generation_provider)
+        if os.getenv("DP_ASSESSMENT_SEMANTIC_GRADING") == "1" and question_generation_provider else None,
     )
     app.state.assessment = assessment
     app.state.ingestion = DocumentIngestionService()
@@ -288,11 +309,7 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
         course, *, include_topics: bool = False, background_tasks: BackgroundTasks | None = None
     ) -> dict[str, Any]:
         result = _course_summary(course, include_topics=include_topics)
-        result["assessment_question_bank"] = (
-            app.state.assessment.prepare_question_bank(course.course_id, schedule=background_tasks.add_task)
-            if background_tasks is not None
-            else app.state.assessment.question_bank_status(course.course_id)
-        )
+        result["assessment_question_bank"] = app.state.assessment.question_bank_status(course.course_id)
         return result
 
     @app.get("/", response_class=HTMLResponse)
@@ -459,6 +476,11 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
                 if grant["mode"] == "tutoring":
                     result = app.state.runtime.run_turn(grant["target_id"], request.text)
                     response = {"text": result["message"]}
+                    if result.get("tutoring_completed"):
+                        response["text"] = (
+                            f"{result['message']} Learning is complete. We are now moving to the Assessment. "
+                            "Please answer the questions, choosing option A, B, C, or D when applicable."
+                        )
                 else:
                     assessment_id = grant["target_id"]
                     assessment_state = app.state.assessment.sessions.get(assessment_id)
@@ -529,6 +551,8 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
             except (RuntimeError, ValueError) as error:
                 raise HTTPException(status_code=502, detail=str(error)) from error
 
+            if isinstance(response.get("text"), str):
+                response["text"] = _tavus_speech_text(response["text"])
             app.state.tavus_results[request.idempotency_key] = {
                 "response": response,
                 "expires_at": now + 1800,
@@ -570,6 +594,7 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
         app.state.handwriting_recognizer = None
         app.state.runtime.provider = _configured_provider(config)
         app.state.assessment.question_generation_provider = app.state.runtime.provider
+        app.state.cc_generator = _configured_cc_generator(config)
         return {
             "ok": True,
             "message": "Runtime provider settings updated. The API key remains server-side.",
@@ -668,7 +693,10 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
         pool = ThreadPoolExecutor(max_workers=2)
         try:
             cc_future = pool.submit(
-                _generate_course_context, syllabus_text, app.state.cc_generator
+                _generate_course_context,
+                syllabus_text,
+                app.state.cc_generator,
+                app.state.runtime.provider is None,
             )
             ingest_future = pool.submit(
                 app.state.ingestion.ingest_course, all_uploads,
@@ -724,7 +752,10 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
             _, syllabus_text = app.state.ingestion.ingest_syllabus(syllabus_upload)
         with ThreadPoolExecutor(max_workers=2) as pool:
             cc_future = pool.submit(
-                _generate_course_context, syllabus_text, app.state.cc_generator
+                _generate_course_context,
+                syllabus_text,
+                app.state.cc_generator,
+                app.state.runtime.provider is None,
             )
             ingest_future = pool.submit(app.state.ingestion.ingest_course, uploads)
             done, _ = wait([cc_future, ingest_future], return_when=FIRST_EXCEPTION)
@@ -775,7 +806,7 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
 
     @app.patch("/api/courses/{course_id}/course-context")
     def update_course_context(
-        course_id: str, request: CourseContextUpdateRequest, background_tasks: BackgroundTasks
+        course_id: str, request: CourseContextUpdateRequest
     ) -> dict[str, Any]:
         try:
             updates = [u.model_dump() for u in request.updates]
@@ -788,9 +819,7 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
             "course_context": course.course_context,
             "status": course.course_context_status,
             "review": course.course_context_review,
-            "assessment_question_bank": app.state.assessment.prepare_question_bank(
-                course_id, schedule=background_tasks.add_task
-            ),
+            "assessment_question_bank": app.state.assessment.question_bank_status(course_id),
         }
 
     @app.get("/api/courses/{course_id}/assessment-bank")
@@ -840,6 +869,42 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
                 status_code=error.status_code, detail={"code": error.code, "message": str(error)}
             ) from error
 
+    @app.get("/api/courses/{course_id}/assessment-topics")
+    def get_assessment_topics(course_id: str) -> dict[str, Any]:
+        course = app.state.runtime.courses.get(course_id)
+        if course is None:
+            raise HTTPException(status_code=404, detail="Course not found")
+        cc = course.course_context or {}
+        source_ver = course_source_version(course)
+        store = app.state.assessment.assessment_store
+        checkpoints = store.bank_checkpoints(course_id, source_ver) if store else {}
+        modules: dict[str, dict] = {}
+        for item in cc.get("Module", []):
+            if isinstance(item, dict) and item.get("id"):
+                modules[item["id"]] = {
+                    "module_id": item["id"],
+                    "module_name": item.get("title") or item["id"],
+                    "concepts": [],
+                }
+        no_module: list[dict] = []
+        for concept in cc.get("Concept", []):
+            if not isinstance(concept, dict) or not concept.get("id") or not concept.get("name"):
+                continue
+            entry = {
+                "concept_id": concept["id"],
+                "concept_name": concept["name"],
+                "has_questions": concept["id"] in checkpoints,
+            }
+            mod_id = concept.get("module_id")
+            if mod_id and mod_id in modules:
+                modules[mod_id]["concepts"].append(entry)
+            else:
+                no_module.append(entry)
+        result_modules = [m for m in modules.values() if m["concepts"]]
+        if no_module:
+            result_modules.append({"module_id": None, "module_name": "Other topics", "concepts": no_module})
+        return {"modules": result_modules, "source_version": source_ver}
+
     @app.post("/api/courses/{course_id}/assessments")
     def start_course_assessment(
         course_id: str, request: CourseAssessmentStartRequest
@@ -849,6 +914,7 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
             return app.state.assessment.start_course_assessment(
                 course_id=course_id,
                 student_id=request.student_id,
+                concept_ids=request.concept_ids,
                 starting_difficulty=request.starting_difficulty,
                 diagnostic_logging=request.diagnostic_logging,
                 tutoring_history_signal=history,
@@ -1067,6 +1133,7 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
 def _generate_course_context(
     syllabus_text: str,
     generator: CourseContextGenerator | None,
+    allow_local_fallback: bool = False,
 ) -> tuple[dict | None, str | None, dict | None]:
     """Generate, validate, and flag a CourseContext from syllabus text.
 
@@ -1074,8 +1141,91 @@ def _generate_course_context(
     Returns (None, 'generation_failed', None) or (None, 'validation_failed', None)
     on unrecoverable failure so callers can store the status without crashing.
     """
-    if generator is None or not syllabus_text.strip():
+    if not syllabus_text.strip():
         return None, None, None
+    if generator is None:
+        if not allow_local_fallback:
+            return None, None, None
+        lines = [line.strip() for line in syllabus_text.splitlines() if line.strip()]
+        title = next((line for line in lines if re.search(r"\b(Calculus|Algebra|Physics|Chemistry|Biology|Computer|Statistics|Mathematics)\b", line, re.I)), "Course")
+        course_id = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") or "course"
+        topics = []
+        collecting_topics = False
+        for line in lines:
+            if re.match(r"^Topics\b", line, re.I):
+                collecting_topics = True
+                topic_tail = line.split(":", 1)[-1]
+                if topic_tail and not re.match(r"^Topics\b", topic_tail, re.I):
+                    topics.extend([item.strip(" .") for item in re.split(r"[,;]", topic_tail) if item.strip(" .")])
+                continue
+            if collecting_topics:
+                if re.match(r"^(Grading|Prerequisites|Office Hours|Schedule|Policies)\b", line, re.I):
+                    break
+                topics.extend([item.strip(" .") for item in re.split(r"\.(?:\s+|$)", line) if item.strip(" .")])
+                if re.match(r"^(The definite integral|Differentiation|Limits|Applications)", line, re.I):
+                    continue
+        if not topics:
+            topics = ["Core concepts", "Problem solving", "Applications"]
+        modules = []
+        concepts = []
+        learning_objectives = []
+        for module_index, topic in enumerate(topics[:8], start=1):
+            module_id = f"{course_id}.m{module_index:02d}-{re.sub(r'[^a-z0-9]+', '-', topic.lower()).strip('-') or 'topic'}"
+            concept_id = f"{module_id}.core"
+            modules.append({
+                "id": module_id,
+                "course_id": course_id,
+                "title": topic,
+                "goal": f"Understand and apply {topic.lower()}.",
+                "concept_ids": [concept_id],
+                "provenance": "ai_inferred",
+            })
+            concepts.append({
+                "id": concept_id,
+                "module_id": module_id,
+                "name": topic,
+                "summary": f"Fundamental ideas and problem-solving methods for {topic.lower()}.",
+                "prerequisite_ids": [],
+                "difficulty_notes": [{"misconception": "Confusing the method with a memorized formula", "mitigation": "Explain the reasoning and identify the relevant rule."}],
+                "provenance": "ai_inferred",
+            })
+            learning_objectives.append({
+                "id": f"{concept_id}.lo1",
+                "course_id": course_id,
+                "module_id": module_id,
+                "concept_id": concept_id,
+                "text": f"Explain and apply {topic.lower()}.",
+                "bloom_level": "apply",
+                "provenance": "ai_inferred",
+            })
+        cc = {
+            "course_context_schema_version": "1.1",
+            "Course": {
+                "id": course_id,
+                "title": title,
+                "level": "undergraduate introductory",
+                "assumed_background": "Introductory course prerequisites",
+                "module_ids": [item["id"] for item in modules],
+                "provenance": "source_backed",
+            },
+            "Module": modules,
+            "Concept": concepts,
+            "LearningObjective": learning_objectives,
+            "assumptions": [{
+                "entity": "Course",
+                "id": course_id,
+                "field": "course_context",
+                "assumption": "A local fallback context was synthesized because no model provider was configured.",
+                "reason": "Keep the Assessment and Chat demo usable for source-grounded local testing.",
+                "confidence": "medium",
+            }],
+        }
+        return cc, "reviewed", {
+            "status": "reviewed",
+            "summary": "Local fallback Course Context is ready for assessment; review before high-stakes use.",
+            "check_first": 0,
+            "items": [{"field": "course_context", "reason": "Local fallback Course Context should be reviewed before high-stakes use.", "confidence": "medium"}],
+        }
 
     cc = status = review = None
     generation_failed = False

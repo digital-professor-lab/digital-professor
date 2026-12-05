@@ -183,4 +183,6 @@ class AssessmentSessionState:
     mastered_concepts: set[str] = field(default_factory=set)
     skipped_question_ids: list[str] = field(default_factory=list)
     final_summary: dict[str, Any] | None = None
+    selected_concept_ids: tuple[str, ...] | None = None
+    repeat_demo: bool = False
 

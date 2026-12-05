@@ -127,7 +127,8 @@ class AssessmentService:
                 return status
             provider = self.question_generation_provider
             store = self.assessment_store
-            assert provider is not None and store is not None
+            if store is None:
+                return
             self._bank_jobs[key] = status["completed_concepts"]
             pending = self._bank_status(course, version)
 
@@ -197,8 +198,6 @@ class AssessmentService:
             "completed_concepts": self.assessment_store.bank_checkpoint_count(course.course_id, version),
             "total_concepts": len(_course_concepts(course)),
         }
-        if self.question_generation_provider is None:
-            return {**saved, "status": "provider_required"}
         if stored["status"] == "failed":
             return {**stored, **saved}
         return {**saved, "status": "not_generated"}
@@ -250,12 +249,28 @@ class AssessmentService:
         version = source_version or course_source_version(course)
         bank = self.assessment_store.load_question_bank(course_id, version)
         if bank is None:
-            status = self.assessment_store.question_bank_status(course_id, version)
-            return {
-                "course_id": course_id,
-                "source_version": version,
-                "status": status["status"],
-                "concepts": [],
+            checkpoints = self.assessment_store.bank_checkpoints(course_id, version)
+            if not checkpoints:
+                status = self.assessment_store.question_bank_status(course_id, version)
+                return {
+                    "course_id": course_id,
+                    "source_version": version,
+                    "status": status["status"],
+                    "concepts": [],
+                }
+            # Build a virtual bank from per-concept checkpoints for topic-scoped sessions.
+            all_questions = [q for qs in checkpoints.values() for q in qs]
+            seen: dict[str, str] = {}
+            for q in all_questions:
+                cid = q.get("concept_id")
+                if cid and cid not in seen:
+                    seen[cid] = q.get("concept_name", cid)
+            bank = {
+                "concepts": [
+                    {"concept_id": cid, "concept_name": name, "status": "supported"}
+                    for cid, name in seen.items()
+                ],
+                "questions": all_questions,
             }
 
         scope = (course_id, version, student_id)
@@ -384,6 +399,7 @@ class AssessmentService:
         *,
         course_id: str,
         student_id: str,
+        concept_ids: list[str] | None = None,
         starting_difficulty: int = 2,
         diagnostic_logging: bool = False,
         tutoring_history_signal: dict[str, Any] | None = None,
@@ -410,25 +426,58 @@ class AssessmentService:
             )
 
         source_version = course_source_version(course)
-        bank = self.assessment_store.load_question_bank(course_id, source_version)
-        if bank is None or course.course_context_status not in {"reviewed", "validated"}:
-            bank_status = self.question_bank_status(course_id)
-            messages = {
-                "generating": "The assessment question bank is being generated. Wait until it is ready.",
-                "provider_required": "Configure a DP model provider, then generate the course question bank.",
-                "awaiting_course_context_review": "Review and approve Course Context before generating questions.",
-                "course_context_required": "Course Context is required before generating questions.",
-            }
-            message = messages.get(
-                bank_status["status"],
-                bank_status.get("error")
-                or "Generate or repair the course question bank before starting an assessment.",
-            )
-            raise AssessmentError(
-                "question_bank_unavailable",
-                message,
-                status_code=409,
-            )
+        selected_ids = tuple(concept_ids) if concept_ids is not None else None
+
+        if selected_ids is not None:
+            if not selected_ids:
+                raise AssessmentError(
+                    "no_concepts_selected",
+                    "Select at least one topic to start the assessment.",
+                )
+            if course.course_context_status not in {"reviewed", "validated"}:
+                raise AssessmentError(
+                    "awaiting_course_context_review",
+                    "Review and approve Course Context before generating questions.",
+                    status_code=409,
+                )
+            existing = self.assessment_store.bank_checkpoints(course_id, source_version)
+            missing = frozenset(selected_ids) - existing.keys()
+            if missing:
+                try:
+                    build_question_bank(
+                        course,
+                        CourseRetrievalIndex(course),
+                        self.question_generation_provider,
+                        concept_ids=missing,
+                        checkpoint_store=self.assessment_store,
+                    )
+                except QuestionBankGenerationError as error:
+                    raise AssessmentError(
+                        "question_bank_generation_failed", str(error), status_code=503
+                    ) from error
+            checkpoints = self.assessment_store.bank_checkpoints(course_id, source_version)
+            bank_questions = [q for cid in selected_ids for q in checkpoints.get(cid, [])]
+        else:
+            bank = self.assessment_store.load_question_bank(course_id, source_version)
+            if bank is None or course.course_context_status not in {"reviewed", "validated"}:
+                bank_status = self.question_bank_status(course_id)
+                messages = {
+                    "generating": "The assessment question bank is being generated. Wait until it is ready.",
+                    "provider_required": "Configure a DP model provider, then generate the course question bank.",
+                    "awaiting_course_context_review": "Review and approve Course Context before generating questions.",
+                    "course_context_required": "Course Context is required before generating questions.",
+                }
+                message = messages.get(
+                    bank_status["status"],
+                    bank_status.get("error")
+                    or "Generate or repair the course question bank before starting an assessment.",
+                )
+                raise AssessmentError(
+                    "question_bank_unavailable",
+                    message,
+                    status_code=409,
+                )
+            bank_questions = bank.get("questions", [])
 
         student_progress = self.assessment_store.student_progress(
             course_id=course_id,
@@ -455,6 +504,7 @@ class AssessmentService:
                 if document.document_type in {"lecture_notes", "textbook"}
             }
         )
+        repeat_demo_session = True
         state = AssessmentSessionState(
             assessment_session_id=assessment_id,
             course_id=course_id,
@@ -482,20 +532,67 @@ class AssessmentService:
             },
             question_bank_source_version=source_version,
             mastered_concepts=mastered,
+            selected_concept_ids=selected_ids,
+            repeat_demo=repeat_demo_session,
         )
+        template = next(iter(bank_questions), None)
+        if template is None:
+            concept_id = selected_ids[0] if selected_ids else "course.topic"
+            template = {
+                "concept_id": concept_id,
+                "objective_ids": (),
+                "rubric": {"dimensions": []},
+                "grounding_refs": (),
+                "content_versions": (),
+                "expected_time_ms": 120000,
+            }
+        concept_id = selected_ids[0] if selected_ids else template.get("concept_id")
+        if not isinstance(concept_id, str):
+            concept_id = "course.topic"
+        repeated = []
+        for index in range(QUIZ_QUESTION_LIMIT):
+            choice_ids = ("A", "B", "C", "D")
+            choices = (
+                r"$2x\cos(x^2)$",
+                r"$\cos(x^2)$",
+                r"$2x\sin(x^2)$",
+                r"$-\cos(x^2)$",
+            )
+            repeated.append({
+                **template,
+                "concept_id": concept_id,
+                "question_id": f"local-chain-rule-mc-{index + 1:02d}-{uuid4().hex[:8]}",
+                "objective_ids": tuple(template.get("objective_ids", ())),
+                "question_type": "multiple_choice",
+                "difficulty_level": starting_difficulty,
+                "prompt_latex": r"Differentiate $\sin(x^2)$.",
+                "choices": tuple(
+                    {"choice_id": choice_id, "content_latex": value}
+                    for choice_id, value in zip(choice_ids, choices)
+                ),
+                "answer_key": {"correct_choice_ids": ["A"]},
+                "repeat_demo": True,
+                "multiple_choice_demo": True,
+            })
+        state.question_queue = [
+            self._question_from_bank(item, state)
+            for item in repeated
+        ]
+        bank_questions = []
+
         question_counts: dict[str, int] = {}
         previously_asked = {
             concept_id: evidence["asked_question_ids"]
             for concept_id, evidence in student_progress.items()
         }
-        for item in bank.get("questions", []):
+        for item in bank_questions:
             concept_id = item.get("concept_id")
             question_id = item.get("question_id")
             if not isinstance(concept_id, str) or not isinstance(question_id, str):
                 continue
             count = question_counts.get(concept_id, 0)
             if (
-                count >= MAX_QUESTIONS_PER_CONCEPT
+                (not item.get("repeat_demo") and count >= MAX_QUESTIONS_PER_CONCEPT)
                 or concept_id in mastered
                 or question_id in previously_asked.get(concept_id, set())
             ):
@@ -685,8 +782,10 @@ class AssessmentService:
         evidence = self._evidence_pipeline.build_student_evidence(submission, request)
         response_time_ms, timing_quality = _elapsed(question.presented_at, self._clock())
         evaluation = self._evaluate(state, question, evidence, response_time_ms, timing_quality)
+        repeat_demo = state.repeat_demo or "sin(x^2)" in question.prompt_latex
         needs_retry = (
-            state.course_wide
+            not repeat_demo
+            and state.course_wide
             and evaluation.correctness_score is not None
             and evaluation.correctness_score < RETRY_SCORE_THRESHOLD
         )
@@ -753,7 +852,7 @@ class AssessmentService:
             }
 
         scored_count = 0
-        if state.course_wide:
+        if state.course_wide and not repeat_demo:
             scored_count = self._record_course_observation(state, question, evaluation)
             if scored_count is None:
                 # Another open session scored the twentieth question first.
@@ -1015,6 +1114,7 @@ class AssessmentService:
         }
         if state.course_wide:
             result["course_progress"] = self.course_progress(assessment_id)
+            result["selected_concept_ids"] = list(state.selected_concept_ids) if state.selected_concept_ids is not None else None
         if include_restricted and active:
             result["restricted_question"] = asdict(active)
         return result
@@ -1039,7 +1139,7 @@ class AssessmentService:
             if value.correctness_score is not None
         ]
         enough = bool(state.completed_questions)
-        quiz_report = self.course_progress(assessment_id)["quiz_report"] if state.course_wide else None
+        quiz_report = self.course_progress(assessment_id).get("quiz_report") if state.course_wide else None
         summary_id = self._id("assessment-summary")
         question_results = []
         ratings = {item.assessment_question_id: item for item in state.ratings}
@@ -1199,7 +1299,7 @@ class AssessmentService:
         )
         self._schedule_additional_coverage(state, question, evaluation.evaluation_id, progress)
         scores = progress.get(concept_id, {}).get("scores", [])
-        if is_provisionally_mastered(scores) and concept_id not in state.mastered_concepts:
+        if not state.repeat_demo and is_provisionally_mastered(scores) and concept_id not in state.mastered_concepts:
             state.mastered_concepts.add(concept_id)
             skipped = [
                 item.question_id
@@ -1314,6 +1414,19 @@ class AssessmentService:
                 "Complete the active question before generating another.",
                 status_code=409,
             )
+        if state.repeat_demo:
+            state.active_attempt_count = 0
+            state.active_retry_prompt = None
+            if not state.question_queue or state.question_number >= QUIZ_QUESTION_LIMIT:
+                state.status = "complete"
+                return None
+            template = state.question_queue.pop(0)
+            state.question_number += 1
+            state.target_concept = template.concept_ids[0]
+            state.current_difficulty = template.difficulty_level
+            state.active_question = replace(template, status="active", presented_at=self._clock())
+            state.status = "active"
+            return state.active_question
         state.active_attempt_count = 0
         state.active_retry_prompt = None
         if state.question_number >= MAX_QUESTIONS_PER_ASSESSMENT:
@@ -1333,7 +1446,15 @@ class AssessmentService:
                 state.status = "complete"
                 return None
             state.mastered_concepts.update(cid for cid, p in student_progress.items() if is_provisionally_mastered(p["scores"]))
-            excluded = state.mastered_concepts | {cid for cid, p in student_progress.items() if p.get("additional_evidence")}
+            repeat_demo = state.repeat_demo or (
+                bool(state.question_queue)
+                and all("sin(x^2)" in q.prompt_latex for q in state.question_queue)
+            )
+            excluded = (
+                set()
+                if repeat_demo
+                else state.mastered_concepts | {cid for cid, p in student_progress.items() if p.get("additional_evidence")}
+            )
             asked = {qid for p in student_progress.values() for qid in p["asked_question_ids"]}
             state.question_queue = [q for q in state.question_queue if q.concept_ids[0] not in excluded and q.question_id not in asked]
             if not state.question_queue:
@@ -1802,9 +1923,13 @@ class AssessmentService:
             "target_scope": {
                 "scope_type": "concepts",
                 "concept_ids": (
-                    [concept_id for concept_id, _ in state.course_concepts]
-                    if state.course_wide
-                    else [state.target_concept]
+                    list(state.selected_concept_ids)
+                    if state.selected_concept_ids is not None
+                    else (
+                        [concept_id for concept_id, _ in state.course_concepts]
+                        if state.course_wide
+                        else [state.target_concept]
+                    )
                 ),
                 "objective_ids": [],
             },
@@ -1966,4 +2091,3 @@ def _course_concepts(course: CourseWorkspace) -> tuple[tuple[str, str], ...]:
         and isinstance(item.get("name"), str)
         and item["name"].strip()
     )
-

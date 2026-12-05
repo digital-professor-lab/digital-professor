@@ -70,6 +70,10 @@ def test_browser_shell_exposes_course_chat_and_provider_surfaces() -> None:
     assert "Save and open Assessments" in response.text
     assert "openAssessmentForCourse" in response.text
     assert 'id="assessmentNav"' in response.text
+    assert 'id="assessmentChapterFrom"' in response.text
+    assert 'id="assessmentChapterTo"' in response.text
+    assert "setupAssessmentChapterRange" in response.text
+    assert "transitionTutoringToAssessment" in response.text
     assert 'id="assessmentResponseForm"' in response.text
     assert 'id="assessmentAttemptSources"' in response.text
     assert "renderAssessmentRetry(out)" in response.text
@@ -100,6 +104,14 @@ def test_browser_shell_exposes_course_chat_and_provider_surfaces() -> None:
     assert "course_mismatch_confirmation_required" in response.text
     assert "Question Schema" not in response.text
     assert "Handoff log" not in response.text
+
+
+def test_tavus_embed_script_uses_latest_and_has_assessment_panel() -> None:
+    response = client.get("/static/tavus.js")
+
+    assert response.status_code == 200
+    assert "@tavus/embed@latest" in response.text
+    assert "Tavus assessment" in response.text
 
 
 def test_empty_message_is_rejected_before_the_pipeline() -> None:

@@ -1,5 +1,5 @@
 (() => {
-  const embedScriptUrl = "https://unpkg.com/@tavus/embed@0.19.0";
+  const embedScriptUrl = "https://unpkg.com/@tavus/embed@latest";
   const maxEchoBytes = 3000;
   const panels = new Map();
   let deploymentId = null;
@@ -132,7 +132,18 @@
       activeContextKey = null;
       mountingContextKey = null;
       await destroyEmbed();
-      for (const item of panels.values()) item.panel.classList.add("hidden");
+      const activeView = document.querySelector(".view.active")?.id;
+      if (activeView === "chat" && panels.get("tutoring")) {
+        const panelState = panels.get("tutoring");
+        setVisiblePanel(panelState);
+        setStatus(panelState, "Open or continue a chat session, then start the Tavus call.");
+      } else if (activeView === "assessment" && panels.get("assessment")) {
+        const panelState = panels.get("assessment");
+        setVisiblePanel(panelState);
+        setStatus(panelState, "Start an assessment question, then start the Tavus call.");
+      } else {
+        for (const item of panels.values()) item.panel.classList.add("hidden");
+      }
       return;
     }
 
@@ -154,7 +165,8 @@
       if (!config.enabled || typeof config.deployment_id !== "string" || !config.deployment_id.trim()) {
         setStatus(
           panelState,
-          "Tavus is not configured. Set TAVUS_DEPLOYMENT_ID after creating an active Full Pipeline deployment.",
+          config.disabled_reason ||
+            "Tavus is not configured. Set TAVUS_DEPLOYMENT_ID and DP_TAVUS_CONTEXT_SECRET.",
         );
         return;
       }
