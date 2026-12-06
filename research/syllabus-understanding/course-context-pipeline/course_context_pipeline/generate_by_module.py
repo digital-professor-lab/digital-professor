@@ -115,25 +115,42 @@ def _cross_module_prereqs_user(cc: dict) -> str:
         by_module.setdefault(c.get("module_id"), []).append(c)
 
     lines: list[str] = ["Concepts in teaching order:\n"]
+    roots: list[str] = []
     for mid in module_order:
         lines.append(f"Module: {mid} — {module_titles.get(mid, '')}")
         for c in by_module.get(mid, []):
             existing = c.get("prerequisite_ids") or []
-            note = f"  [within-module prereqs: {existing}]" if existing else ""
+            if existing:
+                note = f"  [prereqs already set: {existing}]"
+            else:
+                note = "  *** NO PREREQUISITES YET — check carefully ***"
+                roots.append(c.get("id", ""))
             lines.append(f"  {c.get('id')}: {c.get('name')}{note}")
         lines.append("")
+
+    roots_note = ""
+    if roots:
+        roots_note = (
+            f"Concepts currently with NO prerequisites (most likely to need cross-module deps):\n"
+            + "\n".join(f"  {r}" for r in roots)
+            + "\n\nFor each of these, ask: 'Could a student understand this concept without first "
+            "mastering something from an earlier module?' If yes, add that dependency.\n\n"
+        )
 
     return (
         "Below is the full concept list for a course, in teaching order.\n\n"
         + "\n".join(lines)
-        + "Task: identify concepts in LATER modules that genuinely cannot be understood "
-        "without first mastering a concept from an EARLIER module. Only add a cross-module "
-        "prerequisite when the dependency is real and direct — not just thematically related.\n\n"
+        + "\n"
+        + roots_note
+        + "Task: add all missing cross-module prerequisite links.\n\n"
         "Rules:\n"
         "- Only use concept IDs exactly as they appear in the list above.\n"
         "- Only add prerequisites from modules that appear EARLIER in the list.\n"
-        "- Do not repeat within-module prerequisites already listed above.\n"
-        "- Omit a concept entirely if it needs no new cross-module prerequisites.\n\n"
+        "- Do not repeat prerequisites already listed in [prereqs already set: ...].\n"
+        "- Omit a concept only if it truly needs no cross-module prerequisites.\n"
+        "- Concepts at the start of an applications or advanced module almost always "
+        "require mastery of specific concepts from the foundational modules before them — "
+        "do not leave them with an empty prerequisite list unless they truly are foundational.\n\n"
         'Return ONLY a JSON object: {"updates": [{"id": "<concept_id>", '
         '"add_prerequisites": ["<earlier_concept_id>", ...]}, ...]}\n'
         'If nothing to add, return: {"updates": []}'
