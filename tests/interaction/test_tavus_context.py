@@ -102,6 +102,16 @@ def test_internal_tavus_turn_requires_auth_and_reuses_tutoring_runtime(monkeypat
     assert calls == [("session-test", "I am stuck.")]
 
 
+def test_tavus_math_speech_handles_negative_powers_and_subtraction() -> None:
+    from digital_professor.webapp.app import _tavus_speech_text
+
+    assert _tavus_speech_text(r"$-\cos^2(x)$") == "negative cosine squared of x"
+    assert _tavus_speech_text(r"$-\cos^2 x$") == "negative cosine squared of x"
+    assert _tavus_speech_text(r"$\dfrac{1-\ln x}{x^2}$") == "start fraction 1 minus natural log of x over x squared end fraction"
+    assert _tavus_speech_text(r"$\exp((\ln x)^3)$") == "exponential of open parenthesis natural log of x close parenthesis cubed"
+    assert _tavus_speech_text(r"Use $\theta^2$ and $\pi$.") == "Use theta squared and pi."
+
+
 def test_internal_tavus_assessment_turn_uses_existing_assessment_service(monkeypatch) -> None:
     monkeypatch.setenv("DP_TAVUS_CONTEXT_SECRET", CONTEXT_SECRET)
     monkeypatch.setenv("DP_TAVUS_INTERNAL_API_KEY", INTERNAL_KEY)
@@ -213,7 +223,7 @@ def test_internal_tavus_retry_speaks_guidance_then_next_question_without_rating(
     assert "question feel" not in retry.json()["text"]
     assert advanced.status_code == 200
     assert advanced.json()["text"] == (
-        "The supported answer is A. Next question: Differentiate $x^2$. A: $2x$"
+        "The supported answer is A. Next question: Differentiate x squared. A: 2 x"
     )
     assert "question feel" not in advanced.json()["text"]
     assert finished.status_code == 200
@@ -258,5 +268,5 @@ def test_internal_tavus_assessment_rating_uses_engine_selected_next_question(mon
     )
 
     assert response.status_code == 200
-    assert response.json()["text"] == "Next question: Differentiate $x^2$. A: $2x$"
+    assert response.json()["text"] == "Next question: Differentiate x squared. A: 2 x"
     assert ratings == [("assessment-test", "too_hard")]

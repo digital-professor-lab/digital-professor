@@ -7,7 +7,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="/static/tavus.js"></script>
   <style>
-    :root{--blue:#002d72;--sky:#68ace5;--ink:#172133;--muted:#667085;--line:#d7e0ea;--soft:#f4f7fb;--ok:#18794e;--warn:#9a6700}*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;color:var(--ink);background:linear-gradient(135deg,#eef5fb,#f8fafc 45%,#edf2f7)}button,input,textarea,select{font:inherit}.shell{height:100vh;display:grid;grid-template-columns:245px minmax(0,1fr);overflow:hidden}.side{padding:24px 17px;background:linear-gradient(180deg,#002d72,#001d4b);color:white;overflow:hidden}.brand{font-size:21px;font-weight:750}.sub{font-size:12px;color:#c9ddf2;margin:2px 0 28px}.nav{display:grid;gap:8px}.nav button{border:1px solid transparent;border-radius:9px;text-align:left;padding:11px 12px;color:white;background:transparent;cursor:pointer;transition:.2s}.nav button:hover:not(:disabled){background:#ffffff14}.nav button.active{background:#ffffff22;border-color:#ffffff35}.nav button:disabled{color:#96aec9;cursor:not-allowed}.tag{float:right;font-size:10px;border:1px solid currentColor;border-radius:99px;padding:1px 6px}.main{min-width:0;min-height:0;background:#ffffffd9;backdrop-filter:blur(8px);display:grid;grid-template-rows:70px minmax(0,1fr);overflow:hidden}.top{height:70px;padding:16px 25px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}.top h1{font-size:18px;margin:0}.status{font-size:11px;font-weight:700;text-transform:uppercase;color:var(--ok);background:#e8f6ef;border-radius:99px;padding:4px 9px}.view{display:none;padding:26px;max-width:1180px;width:100%;margin:auto;overflow-y:auto;overflow-x:hidden;height:100%;min-height:0}.view.active{display:block;animation:fadeIn .25s ease}.grid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px}.panel{border:1px solid var(--line);border-radius:14px;padding:20px;background:#fffffff2;box-shadow:0 8px 28px #15345b0d;margin-bottom:16px}.panel h2{font-size:16px;margin:0 0 12px}.panel h3{font-size:13px;margin:14px 0 7px}.muted{color:var(--muted);font-size:13px}.field{display:grid;gap:6px;margin-bottom:13px}.field label{font-size:12px;font-weight:700}.field input,.field textarea,.field select{border:1px solid #aebdcd;border-radius:9px;padding:10px;width:100%;transition:.2s}.field input:focus,.field textarea:focus,.field select:focus{outline:0;border-color:var(--sky);box-shadow:0 0 0 3px #68ace530}.field textarea{min-height:90px;resize:vertical}.primary,.secondary{border-radius:9px;padding:9px 14px;cursor:pointer;transition:transform .15s,box-shadow .15s}.primary{border:0;color:white;background:linear-gradient(135deg,var(--blue),#145da0);box-shadow:0 5px 14px #002d7226}.secondary{border:1px solid var(--line);background:white}.primary:hover,.secondary:hover{transform:translateY(-1px)}.primary:disabled{opacity:.55;transform:none}.course{border:1px solid var(--line);border-radius:10px;padding:13px;margin-top:9px;background:var(--soft)}.course strong{display:block}.doc{font-size:12px;color:var(--muted);margin-top:5px}#chat.view{max-width:none;padding:clamp(12px,2vw,28px);overflow-y:auto;height:100%}.chat-wrap{width:min(1500px,100%);min-height:100%;margin:auto;display:flex;flex-direction:column}.chat-wrap #startPanel{width:min(850px,100%);margin:auto}.chat-wrap #chatPanel:not(.hidden){display:flex;flex-direction:column;min-height:calc(100vh - 126px)}.chat{flex:1;min-height:260px;max-height:calc(100vh - 285px);overflow:auto;background:linear-gradient(180deg,#f7fafe,#eef4fa);border:1px solid var(--line);border-radius:18px;padding:clamp(16px,2vw,30px);margin-bottom:12px;scroll-behavior:smooth}.bubble{max-width:min(78%,850px);border-radius:16px;padding:13px 16px;margin-bottom:13px;white-space:pre-wrap;box-shadow:0 5px 18px #15345b12;animation:bubbleIn .3s cubic-bezier(.2,.8,.2,1)}.bubble code{font:13px ui-monospace,monospace;background:#111827;color:#e7f0ff;border-radius:5px;padding:2px 5px}.math-block{display:block;overflow-x:auto;padding:8px 0}.assistant{background:white;border:1px solid #dce5ef;border-bottom-left-radius:5px}.student{margin-left:auto;color:white;background:linear-gradient(135deg,var(--blue),#155e9f);border-bottom-right-radius:5px}.student code{background:#ffffff22;color:white}.sources{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}.sources a{display:block;color:var(--blue);font-size:12px;margin-top:5px}.composer{display:flex;align-items:flex-end;gap:8px;background:white;border:1px solid var(--line);border-radius:16px;padding:8px;box-shadow:0 8px 24px #15345b12}.composer.drop-active,.chat.drop-active,#chatPanel.drop-active{outline:3px dashed var(--sky);outline-offset:-5px;background:#eaf5ff}.composer textarea{flex:1;min-height:58px;max-height:180px;border:0;outline:0;padding:8px;resize:vertical}.attach{flex:0 0 44px;width:44px;height:44px;border:1px solid var(--line);border-radius:50%;background:var(--soft);font-size:24px;line-height:1;cursor:pointer}.typing{display:flex;gap:5px;align-items:center;width:64px}.typing i{width:7px;height:7px;background:var(--muted);border-radius:50%;animation:typing 1s infinite}.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}.latex-preview{min-height:54px;border:1px solid var(--line);border-radius:9px;background:var(--soft);padding:12px;overflow-x:auto}.activity-list{display:grid;gap:14px}.activity-card{border:1px solid var(--line);border-radius:14px;background:white;padding:16px;box-shadow:0 5px 18px #15345b0d}.activity-card header{display:flex;justify-content:space-between;color:var(--muted);font-size:12px}.activity-card dl{display:grid;grid-template-columns:130px 1fr;gap:8px 14px}.activity-card dt{font-weight:700}.activity-card dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.activity-card .sources{grid-column:1/-1}.qs-card{border-color:#a8c4e0;background:#f4f9ff}.qs-card header{color:var(--blue)}.qs-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.qs-table th,.qs-table td{text-align:left;padding:7px 10px;vertical-align:top;border-bottom:1px solid var(--line)}.qs-table th{width:160px;font-weight:700;color:var(--muted);white-space:nowrap}.qs-table tr:last-child th,.qs-table tr:last-child td{border-bottom:0}.success{color:var(--ok)}.error{color:#b42318}.row{display:flex;gap:10px;align-items:center}.row>*{flex:1}.check{display:flex;gap:8px;align-items:center;margin:10px 0}.check input{flex:0}.hidden{display:none!important}@keyframes fadeIn{from{opacity:0}to{opacity:1}}@keyframes bubbleIn{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}@keyframes typing{0%,60%,100%{transform:translateY(0);opacity:.45}30%{transform:translateY(-5px);opacity:1}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}@media(max-width:850px){.shell{height:auto;min-height:100vh;grid-template-columns:1fr;overflow:visible}.main{min-height:calc(100vh - 72px)}.side{padding:12px}.nav{grid-template-columns:repeat(2,1fr)}.brand,.sub{display:none}.grid{grid-template-columns:1fr}.view{padding:16px}.bubble{max-width:92%}.activity-card dl{grid-template-columns:1fr}.activity-card dd{margin-bottom:6px}}
+    :root{--blue:#002d72;--sky:#68ace5;--ink:#172133;--muted:#667085;--line:#d7e0ea;--soft:#f4f7fb;--ok:#18794e;--warn:#9a6700}*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;color:var(--ink);background:linear-gradient(135deg,#eef5fb,#f8fafc 45%,#edf2f7)}button,input,textarea,select{font:inherit}.shell{height:100vh;display:grid;grid-template-columns:245px minmax(0,1fr);overflow:hidden}.side{padding:24px 17px;background:linear-gradient(180deg,#002d72,#001d4b);color:white;overflow:hidden}.brand{font-size:21px;font-weight:750}.sub{font-size:12px;color:#c9ddf2;margin:2px 0 28px}.nav{display:grid;gap:8px}.nav button{border:1px solid transparent;border-radius:9px;text-align:left;padding:11px 12px;color:white;background:transparent;cursor:pointer;transition:.2s}.nav button:hover:not(:disabled){background:#ffffff14}.nav button.active{background:#ffffff22;border-color:#ffffff35}.nav button:disabled{color:#96aec9;cursor:not-allowed}.tag{float:right;font-size:10px;border:1px solid currentColor;border-radius:99px;padding:1px 6px}.main{min-width:0;min-height:0;background:#ffffffd9;backdrop-filter:blur(8px);display:grid;grid-template-rows:70px minmax(0,1fr);overflow:hidden}.top{height:70px;padding:16px 25px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}.top h1{font-size:18px;margin:0}.status{font-size:11px;font-weight:700;text-transform:uppercase;color:var(--ok);background:#e8f6ef;border-radius:99px;padding:4px 9px}.view{display:none;padding:26px;max-width:1180px;width:100%;margin:auto;overflow-y:auto;overflow-x:hidden;height:100%;min-height:0}.view.active{display:block;animation:fadeIn .25s ease}.grid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px}.panel{border:1px solid var(--line);border-radius:14px;padding:20px;background:#fffffff2;box-shadow:0 8px 28px #15345b0d;margin-bottom:16px}.panel h2{font-size:16px;margin:0 0 12px}.panel h3{font-size:13px;margin:14px 0 7px}.muted{color:var(--muted);font-size:13px}.field{display:grid;gap:6px;margin-bottom:13px}.field label{font-size:12px;font-weight:700}.field input,.field textarea,.field select{border:1px solid #aebdcd;border-radius:9px;padding:10px;width:100%;transition:.2s}.field input:focus,.field textarea:focus,.field select:focus{outline:0;border-color:var(--sky);box-shadow:0 0 0 3px #68ace530}.field textarea{min-height:90px;resize:vertical}.primary,.secondary{border-radius:9px;padding:9px 14px;cursor:pointer;transition:transform .15s,box-shadow .15s}.primary{border:0;color:white;background:linear-gradient(135deg,var(--blue),#145da0);box-shadow:0 5px 14px #002d7226}.secondary{border:1px solid var(--line);background:white}.primary:hover,.secondary:hover{transform:translateY(-1px)}.primary:disabled{opacity:.55;transform:none}.course{border:1px solid var(--line);border-radius:10px;padding:13px;margin-top:9px;background:var(--soft)}.course strong{display:block}.doc{font-size:12px;color:var(--muted);margin-top:5px}#chat.view{max-width:none;padding:clamp(12px,2vw,28px);overflow-y:auto;height:100%}.chat-wrap{width:min(1500px,100%);min-height:100%;margin:auto;display:flex;flex-direction:column}.chat-wrap #startPanel{width:min(850px,100%);margin:auto}.chat-wrap #chatPanel:not(.hidden){display:flex;flex-direction:column;min-height:calc(100vh - 126px)}.chat{flex:1;min-height:260px;max-height:calc(100vh - 285px);overflow:auto;background:linear-gradient(180deg,#f7fafe,#eef4fa);border:1px solid var(--line);border-radius:18px;padding:clamp(16px,2vw,30px);margin-bottom:12px;scroll-behavior:smooth}.bubble{max-width:min(78%,850px);border-radius:16px;padding:13px 16px;margin-bottom:13px;white-space:pre-wrap;box-shadow:0 5px 18px #15345b12;animation:bubbleIn .3s cubic-bezier(.2,.8,.2,1)}.bubble code{font:13px ui-monospace,monospace;background:#111827;color:#e7f0ff;border-radius:5px;padding:2px 5px}.math-block{display:block;overflow-x:auto;padding:8px 0}.assistant{background:white;border:1px solid #dce5ef;border-bottom-left-radius:5px}.student{margin-left:auto;color:white;background:linear-gradient(135deg,var(--blue),#155e9f);border-bottom-right-radius:5px}.student code{background:#ffffff22;color:white}.composer{display:flex;align-items:flex-end;gap:8px;background:white;border:1px solid var(--line);border-radius:16px;padding:8px;box-shadow:0 8px 24px #15345b12}.composer.drop-active,.chat.drop-active,#chatPanel.drop-active{outline:3px dashed var(--sky);outline-offset:-5px;background:#eaf5ff}.composer textarea{flex:1;min-height:58px;max-height:180px;border:0;outline:0;padding:8px;resize:vertical}.attach{flex:0 0 44px;width:44px;height:44px;border:1px solid var(--line);border-radius:50%;background:var(--soft);font-size:24px;line-height:1;cursor:pointer}.typing{display:flex;gap:5px;align-items:center;width:64px}.typing i{width:7px;height:7px;background:var(--muted);border-radius:50%;animation:typing 1s infinite}.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}.latex-preview{min-height:54px;border:1px solid var(--line);border-radius:9px;background:var(--soft);padding:12px;overflow-x:auto}.activity-list{display:grid;gap:14px}.activity-card{border:1px solid var(--line);border-radius:14px;background:white;padding:16px;box-shadow:0 5px 18px #15345b0d}.activity-card header{display:flex;justify-content:space-between;color:var(--muted);font-size:12px}.activity-card dl{display:grid;grid-template-columns:130px 1fr;gap:8px 14px}.activity-card dt{font-weight:700}.activity-card dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.qs-card{border-color:#a8c4e0;background:#f4f9ff}.qs-card header{color:var(--blue)}.qs-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.qs-table th,.qs-table td{text-align:left;padding:7px 10px;vertical-align:top;border-bottom:1px solid var(--line)}.qs-table th{width:160px;font-weight:700;color:var(--muted);white-space:nowrap}.qs-table tr:last-child th,.qs-table tr:last-child td{border-bottom:0}.success{color:var(--ok)}.error{color:#b42318}.row{display:flex;gap:10px;align-items:center}.row>*{flex:1}.check{display:flex;gap:8px;align-items:center;margin:10px 0}.check input{flex:0}.hidden{display:none!important}@keyframes fadeIn{from{opacity:0}to{opacity:1}}@keyframes bubbleIn{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}@keyframes typing{0%,60%,100%{transform:translateY(0);opacity:.45}30%{transform:translateY(-5px);opacity:1}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}@media(max-width:850px){.shell{height:auto;min-height:100vh;grid-template-columns:1fr;overflow:visible}.main{min-height:calc(100vh - 72px)}.side{padding:12px}.nav{grid-template-columns:repeat(2,1fr)}.brand,.sub{display:none}.grid{grid-template-columns:1fr}.view{padding:16px}.bubble{max-width:92%}.activity-card dl{grid-template-columns:1fr}.activity-card dd{margin-bottom:6px}}
   </style>
   <style>
     progress{width:100%;height:9px;accent-color:var(--blue)}.rich-line{display:inline}.rich-paragraph-break{height:.55em}.rich-list-item{display:flex;gap:.35em;align-items:flex-start;margin:.25em 0}.bubble{white-space:normal;line-height:1.65}.bubble .rich-line{white-space:normal}.bubble .math-inline{display:inline-block;max-width:100%;vertical-align:-.12em;margin:0 .08em}.bubble .math-block{display:block;width:100%;margin:.55em 0 .7em;padding:.45em .75em;border:1px solid #e1e8f1;border-radius:10px;background:#f8fafc;text-align:center;overflow-x:auto;overflow-y:hidden}.bubble .math-block>.katex-display{margin:0}.bubble .katex{font-size:1.08em}.bubble .katex-display>.katex{max-width:none}.bubble .katex-display{overflow-x:auto;overflow-y:hidden;padding:.15em 0}.bubble strong{font-weight:750}.progress-wrap{display:grid;gap:5px;margin-top:10px}.progress-wrap span{font-size:12px;color:var(--muted)}.attach-wrap{position:relative;flex:0 0 44px}.attach-menu{position:absolute;bottom:52px;left:0;z-index:20;min-width:180px;padding:7px;background:white;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 35px #1229452e}.attach-menu button{display:block;width:100%;padding:10px;border:0;border-radius:8px;background:white;text-align:left;cursor:pointer}.attach-menu button:hover{background:var(--soft)}.bubble .katex{max-width:100%;overflow-x:auto;overflow-y:hidden}.mobile-note{display:none}.provider-model-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.provider-progress{margin:12px 0}.composer-progress{margin:7px 4px 0}.cc-toggle{font-size:11px;padding:4px 9px;margin-top:7px}.cc-panel{margin-top:10px;border-top:1px solid var(--line);padding-top:10px;font-size:13px}.cc-course{margin-bottom:8px}.cc-module{margin:6px 0;padding:8px 10px;background:white;border-radius:8px;border:1px solid var(--line)}.cc-module strong{display:block;margin-bottom:3px}.cc-concepts{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}.cc-concept{background:#e8f0fb;color:var(--blue);padding:1px 7px;border-radius:12px;font-size:11px}.review-panel{margin-top:10px;background:#fffbeb;border:1px solid #d9a800;border-radius:10px;padding:12px}.review-panel h3{font-size:13px;margin:0 0 4px}.review-item{margin:10px 0;padding:12px 14px;background:white;border-radius:10px;border:1px solid #f0d070}.review-loc{font-size:12px;color:var(--muted)}.review-field-name{font-size:15px;font-weight:700;margin:3px 0 2px}.review-reason{font-size:12px;color:var(--muted);margin:2px 0 8px;line-height:1.5}.conf-badge{display:inline-block;font-size:10px;padding:1px 7px;border-radius:99px;margin-left:6px;vertical-align:middle;font-weight:600}.conf-low{background:#fee2e2;color:#b42318}.conf-medium{background:#fef3c7;color:#9a6700}.prereq-hints{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.prereq-hint{background:#e8f0fb;color:var(--blue);padding:2px 9px;border-radius:12px;font-size:11px}.note-entry{border:1px solid #e5e7eb;border-radius:8px;padding:10px;margin-bottom:8px}.note-num{font-size:10px;font-weight:700;color:var(--muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:.05em}.note-field{margin-bottom:6px}.note-field label{display:block;font-size:11px;font-weight:700;margin-bottom:3px;color:var(--ink)}.note-field textarea{width:100%;border:1px solid #aebdcd;border-radius:7px;padding:8px;resize:vertical;font:inherit;font-size:13px}.note-remove{background:none;border:1px solid #fecaca;color:#b42318;border-radius:6px;padding:2px 8px;font-size:11px;cursor:pointer;transition:.15s}.note-remove:hover{background:#fee2e2}.ri-textarea{width:100%;border:1px solid #aebdcd;border-radius:9px;padding:10px;resize:vertical;font:inherit;font-size:13px}.cc-status-badge{display:inline-block;font-size:11px;font-weight:700;border-radius:99px;padding:2px 8px;margin-top:5px}.cc-validated{background:#e8f6ef;color:var(--ok)}.cc-review_required{background:#fef3c7;color:var(--warn)}.cc-reviewed{background:#e8f0fb;color:var(--blue)}.cc-validation_failed{background:#fee2e2;color:#b42318}.cc-generation_failed{background:#fee2e2;color:#b42318}.dn-group{padding:0;overflow:hidden}.dn-summary{width:100%;display:flex;justify-content:space-between;align-items:center;padding:12px 14px;background:none;border:0;cursor:pointer;text-align:left}.dn-summary:hover{background:#fffbf0}.dn-chevron{font-size:13px;color:var(--muted);flex-shrink:0;margin-left:10px}.dn-body{padding:0 4px 10px}.pm-row{display:grid;grid-template-columns:170px 1fr;gap:8px;align-items:flex-start;padding:7px 10px;border-bottom:1px solid var(--line)}.pm-row:last-of-type{border-bottom:0}.pm-label{font-size:13px;font-weight:600;padding-top:5px;line-height:1.4}.pm-chips{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.pm-chip{display:inline-flex;align-items:center;gap:3px;background:#e8f0fb;color:var(--blue);padding:3px 6px 3px 9px;border-radius:12px;font-size:12px;line-height:1.3}.pm-remove{background:none;border:0;color:var(--blue);cursor:pointer;font-size:15px;line-height:1;padding:0 1px;opacity:.6}.pm-remove:hover{opacity:1}.pm-add-wrap{position:relative;display:inline-flex;gap:4px;align-items:center;margin-top:1px}.pm-drop{position:absolute;top:calc(100% + 2px);left:0;z-index:200;background:white;border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 16px #1229452e;max-height:200px;overflow-y:auto;width:260px}.pm-drop-item{padding:7px 11px;cursor:pointer;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pm-drop-item:hover{background:var(--soft)}.pm-input{border:1px solid #aebdcd;border-radius:7px;padding:3px 8px;font:inherit;font-size:12px;width:240px;min-width:0}.pm-add-btn{border:1px solid #aebdcd;border-radius:7px;padding:2px 9px;background:white;cursor:pointer;font-size:14px;line-height:1.4}.pm-add-btn:hover{background:var(--soft)}.ls-gaps-label{font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;padding:8px 0 3px}.ls-gap{display:flex;gap:8px;align-items:baseline;padding:5px 0;font-size:12px;border-bottom:1px solid var(--line)}.ls-gap:last-child{border-bottom:0}.ls-gap-closed{opacity:.6}.ls-gap-slot{font-family:ui-monospace,monospace;font-size:11px;color:var(--muted);white-space:nowrap;flex-shrink:0;min-width:150px}.ls-gap-req{color:var(--ink);flex:1}.mic-btn{flex:0 0 44px;width:44px;height:44px;border:1px solid var(--line);border-radius:50%;background:var(--soft);font-size:19px;line-height:1;cursor:pointer;transition:.2s}.mic-btn.recording{background:#fee2e2;border-color:#fca5a5;animation:micPulse 1.2s infinite}@keyframes micPulse{0%,100%{box-shadow:0 0 0 0 #ef444455}60%{box-shadow:0 0 0 7px #ef444400}}
@@ -17,7 +17,7 @@
     #assessmentChoices label.check.course>span>span{max-width:100%;min-width:0}
     #assessmentChoices .math-inline{display:inline-flex;max-width:100%}
     #assessmentChoices .math-inline .katex{white-space:nowrap}
-    @media(max-width:850px){body{font-size:14px}.shell{height:100dvh;min-height:100dvh;grid-template-rows:auto minmax(0,1fr);overflow:hidden}.side{overflow:hidden;padding:8px 10px}.nav{display:flex;overflow-x:auto;gap:6px;scrollbar-width:none}.nav::-webkit-scrollbar{display:none}.nav button{flex:0 0 auto;min-height:44px;padding:8px 11px}.main{height:100%;min-height:0;grid-template-rows:56px minmax(0,1fr)}.top{height:56px;padding:10px 14px}.top h1{font-size:16px}.status{font-size:9px}.view{max-height:100%;padding:12px;overscroll-behavior:contain}.panel{padding:14px;border-radius:12px}.grid{display:block}.row,.provider-model-row{display:grid;grid-template-columns:1fr}.row>*{width:100%}.field input,.field textarea,.field select{font-size:16px}.primary,.secondary{min-height:44px}.mobile-note{display:block}.chat-wrap{height:100%;width:100%}.chat{border-radius:13px;padding:12px;min-height:120px}.bubble{max-width:96%;padding:11px 12px}.composer{position:sticky;bottom:0;padding:7px;padding-bottom:max(7px,env(safe-area-inset-bottom));border-radius:14px}.composer textarea{font-size:16px;min-height:46px;max-height:120px;padding:6px}.attach,.composer .primary{min-height:44px}.attach-menu{position:fixed;left:12px;right:12px;bottom:calc(74px + env(safe-area-inset-bottom));min-width:0}.activity-card{padding:12px}.sources a{overflow-wrap:anywhere}.course .row{display:grid;grid-template-columns:1fr}.course .row button{width:100%}}
+    @media(max-width:850px){body{font-size:14px}.shell{height:100dvh;min-height:100dvh;grid-template-rows:auto minmax(0,1fr);overflow:hidden}.side{overflow:hidden;padding:8px 10px}.nav{display:flex;overflow-x:auto;gap:6px;scrollbar-width:none}.nav::-webkit-scrollbar{display:none}.nav button{flex:0 0 auto;min-height:44px;padding:8px 11px}.main{height:100%;min-height:0;grid-template-rows:56px minmax(0,1fr)}.top{height:56px;padding:10px 14px}.top h1{font-size:16px}.status{font-size:9px}.view{max-height:100%;padding:12px;overscroll-behavior:contain}.panel{padding:14px;border-radius:12px}.grid{display:block}.row,.provider-model-row{display:grid;grid-template-columns:1fr}.row>*{width:100%}.field input,.field textarea,.field select{font-size:16px}.primary,.secondary{min-height:44px}.mobile-note{display:block}.chat-wrap{height:100%;width:100%}.chat{border-radius:13px;padding:12px;min-height:120px}.bubble{max-width:96%;padding:11px 12px}.composer{position:sticky;bottom:0;padding:7px;padding-bottom:max(7px,env(safe-area-inset-bottom));border-radius:14px}.composer textarea{font-size:16px;min-height:46px;max-height:120px;padding:6px}.attach,.composer .primary{min-height:44px}.attach-menu{position:fixed;left:12px;right:12px;bottom:calc(74px + env(safe-area-inset-bottom));min-width:0}.activity-card{padding:12px}.course .row{display:grid;grid-template-columns:1fr}.course .row button{width:100%}}
   </style>
 </head>
 <body><div class="shell">
@@ -27,7 +27,6 @@
     <button id="activityNav" data-tab="activity" disabled>Activity log</button>
     <button id="assessmentNav" data-tab="assessment" disabled>Assessments</button>
     <button data-tab="provider">Provider settings</button>
-    <a href="/pipeline" target="_blank" rel="noopener" style="display:block;border:1px solid #ffffff35;border-radius:9px;padding:11px 12px;color:white;text-decoration:none">Run log ↗</a>
     <button disabled>Office Hours <span class="tag">future</span></button>
   </div></aside>
   <main class="main"><header class="top"><h1 id="title">Course sources</h1><span id="apiStatus" class="status">checking</span></header>
@@ -41,7 +40,7 @@
     </section>
 
     <section id="chat" class="view"><div class="chat-wrap"><div id="startPanel" class="panel"><h2>Start a grounded tutoring session</h2><div class="field"><label>Published course</label><select id="courseSelect"><option value="">Upload course sources first</option></select></div><div class="field"><label>Question or request</label><textarea id="initialQuestion" placeholder="What would you like help with? Use $x^2$ for math and `code` for code."></textarea></div><label class="check"><input id="diagnosticToggle" type="checkbox">Save detailed backend diagnostics for this session</label><button id="startButton" class="primary">Start tutoring</button><div id="startProgressWrap" class="progress-wrap hidden"><progress id="startProgress" max="100" value="0"></progress><span id="startProgressText"></span></div><p id="startResult" class="muted"></p></div>
-      <div id="chatPanel" class="hidden"><div id="chatMessages" class="chat" aria-label="Conversation; drop a handwritten image or PDF here"></div><form id="chatForm" class="composer"><div class="attach-wrap"><button id="handwritingButton" class="attach" type="button" title="Attach handwritten work" aria-label="Attach handwritten work" aria-expanded="false">+</button><div id="attachMenu" class="attach-menu hidden"><button id="cameraButton" type="button">Take a photo</button><button id="fileButton" type="button">Choose image or PDF</button></div></div><input id="handwritingCamera" class="hidden" type="file" accept="image/*" capture="environment"><input id="handwritingFile" class="hidden" type="file" accept="image/png,image/jpeg,image/webp,application/pdf"><textarea id="chatInput" placeholder="Reply, paste, or drop handwritten work… Use $equation$ or $$display equation$$ for math and `code` for code." required></textarea><button id="micButton" class="attach mic-btn hidden" type="button" title="Voice input" aria-label="Voice input">🎤</button><button id="sendButton" class="primary">Send</button></form><div id="turnProgressWrap" class="progress-wrap composer-progress hidden"><progress id="turnProgress" max="100" value="0"></progress><span id="turnProgressText"></span></div><p class="muted">Drop an image/PDF anywhere in the conversation, or use +. On mobile, choose Take a photo.</p><div id="handwritingReview" class="panel hidden"><h2>Confirm handwriting transcription</h2><p class="muted">Edit the extracted LaTeX below. The preview updates without changing the preserved original upload.</p><div id="handwritingProgressWrap" class="progress-wrap hidden"><progress id="handwritingProgress" max="100" value="0"></progress><span id="handwritingProgressText"></span></div><div class="field"><label for="recognizedContent">Recognized work / editable LaTeX</label><textarea id="recognizedContent"></textarea></div><div class="field"><label>Rendered preview</label><div id="recognizedPreview" class="latex-preview" aria-live="polite"></div></div><div id="ambiguityFields"></div><button id="confirmHandwriting" class="primary" type="button">Confirm and continue</button><p id="handwritingResult" class="muted"></p></div></div></div>
+      <div id="chatPanel" class="hidden"><div id="chatMessages" class="chat" aria-label="Conversation; drop a handwritten image or PDF here"></div><form id="chatForm" class="composer"><div class="attach-wrap"><button id="handwritingButton" class="attach" type="button" title="Attach handwritten work" aria-label="Attach handwritten work" aria-expanded="false">+</button><div id="attachMenu" class="attach-menu hidden"><button id="cameraButton" type="button">Take a photo</button><button id="fileButton" type="button">Choose image or PDF</button></div></div><input id="handwritingCamera" class="hidden" type="file" accept="image/*" capture="environment"><input id="handwritingFile" class="hidden" type="file" accept="image/png,image/jpeg,image/webp,application/pdf"><textarea id="chatInput" placeholder="Reply, paste, or drop handwritten work… Use $equation$ or $$display equation$$ for math and `code` for code." required></textarea><button id="micButton" class="attach mic-btn hidden" type="button" title="Voice input" aria-label="Voice input">🎤</button><button id="sendButton" class="primary">Send</button></form><div id="turnProgressWrap" class="progress-wrap composer-progress hidden"><progress id="turnProgress" max="100" value="0"></progress><span id="turnProgressText" role="status" aria-live="polite"></span></div><p class="muted">Drop an image/PDF anywhere in the conversation, or use +. On mobile, choose Take a photo.</p><div id="handwritingReview" class="panel hidden"><h2>Confirm handwriting transcription</h2><p class="muted">Edit the extracted LaTeX below. The preview updates without changing the preserved original upload.</p><div id="handwritingProgressWrap" class="progress-wrap hidden"><progress id="handwritingProgress" max="100" value="0"></progress><span id="handwritingProgressText"></span></div><div class="field"><label for="recognizedContent">Recognized work / editable LaTeX</label><textarea id="recognizedContent"></textarea></div><div class="field"><label>Rendered preview</label><div id="recognizedPreview" class="latex-preview" aria-live="polite"></div></div><div id="ambiguityFields"></div><button id="confirmHandwriting" class="primary" type="button">Confirm and continue</button><p id="handwritingResult" class="muted"></p></div></div></div>
     </section>
 
     <section id="assessment" class="view"><div class="grid"><div>
@@ -50,8 +49,8 @@
         <progress id="assessmentAnswerPending" class="hidden" aria-label="Checking your answer"></progress>
         <p id="assessmentResponseResult" class="muted" role="status" aria-live="polite"></p>
         <button id="checkAssessmentAnswer" class="secondary hidden" type="button">Check saved question</button>
-        <div id="assessmentAttemptSources" class="sources"></div></div>
-      <div id="assessmentEvaluationPanel" class="panel hidden"><h2 id="assessmentResultTitle">Question result</h2><div id="assessmentScore"></div><div id="assessmentFeedback" class="latex-preview"></div><div id="assessmentDimensions"></div><div id="assessmentSources" class="sources"></div><div id="assessmentCourseConclusion"></div><button id="nextQuizStudent" class="primary hidden" type="button">Next student</button><div id="assessmentRatingSection"><h3>How did this question feel?</h3><div class="row"><button class="secondary assessment-rating" data-rating="too_easy">Too easy</button><button class="secondary assessment-rating" data-rating="just_right">Just right</button><button class="secondary assessment-rating" data-rating="too_hard">Too hard</button></div><p id="assessmentRatingResult" class="muted"></p></div></div>
+        </div>
+      <div id="assessmentEvaluationPanel" class="panel hidden"><h2 id="assessmentResultTitle">Question result</h2><div id="assessmentScore"></div><div id="assessmentFeedback" class="latex-preview"></div><div id="assessmentDimensions"></div><div id="assessmentCourseConclusion"></div><button id="nextQuizStudent" class="primary hidden" type="button">Next student</button><div id="assessmentRatingSection"><h3>How did this question feel?</h3><div class="row"><button class="secondary assessment-rating" data-rating="too_easy">Too easy</button><button class="secondary assessment-rating" data-rating="just_right">Just right</button><button class="secondary assessment-rating" data-rating="too_hard">Too hard</button></div><p id="assessmentRatingResult" class="muted"></p></div></div>
     </div><aside>
       <div class="panel"><div class="row"><h2>Class quiz results</h2><button id="refreshAssessmentCohort" class="secondary" type="button">Refresh</button></div><div id="assessmentCohort" class="muted">Select a course to load the cohort summary.</div></div>
       <div class="panel"><h2>Student course progress</h2><div id="assessmentStudentProgress" class="muted">Progress appears after the first response.</div></div>
@@ -115,7 +114,7 @@ async function prepareCourse(confirmMismatch=false){const button=$('#prepareButt
 async function loadStatus(){try{const s=await api('/api/status');$('#apiStatus').textContent=s.ready_for_query?'ready for query':'course setup required';$('#chatNav').disabled=!s.ready_for_query;$('#assessmentNav').disabled=!s.ready_for_query;const p=s.provider;$('#providerName').value=p.name;$('#providerModel').value=p.model;$('#providerBaseUrl').value=p.base_url||'';$('#inputPrice').value=p.input_cost_per_million??'';$('#outputPrice').value=p.output_cost_per_million??'';$('#handwritingModel').value=p.handwriting_model;$('#providerInfo').innerHTML=`<p class="muted">Key variable: ${esc(p.api_key_env)}<br>Key configured: ${p.key_configured?'yes':'no'}${p.requires_api_key?'':' (not required)'}</p>`;return s}catch(e){$('#apiStatus').textContent='offline';$('#apiStatus').classList.add('error')}}
 function effectiveAssessmentBankStatus(course){const status=(course.assessment_question_bank||{}).status||'not_generated';if(course.course_context_status==='review_required')return 'awaiting_course_context_review';return status==='awaiting_course_context_review'&&['reviewed','validated'].includes(course.course_context_status)?'awaiting_bank_status':status}
 async function loadCourses(){
-  state.courses=await api('/api/courses',{signal:AbortSignal.timeout(10000)});
+  state.courses=await api(`/api/courses?refresh=${Date.now()}`,{cache:'no-store',signal:AbortSignal.timeout(10000)});
   $('#courseList').innerHTML=state.courses.length?state.courses.map(c=>{
     const ccStatus=c.course_context_status;
     const bank=c.assessment_question_bank||{};
@@ -236,35 +235,222 @@ function renderRichText(node,text){
   }
 }
 function toTavusSpeech(text){
-  return String(text??'')
-    .replace(/\$\$/g,' ')
-    .replace(/\$/g,' ')
-    .replace(/\\dfrac\s*\{d\}\s*\{dx\}/g,'derivative with respect to x')
-    .replace(/\\frac\s*\{d\}\s*\{dx\}/g,'derivative with respect to x')
-    .replace(/\\sin\b/g,'sine')
-    .replace(/\\cos\b/g,'cosine')
-    .replace(/\\tan\b/g,'tangent')
-    .replace(/\bx\^\{?2\}?/g,'x squared')
-    .replace(/\\left|\\right/g,'')
-    .replace(/\\cdot/g,' times ')
-    .replace(/\\,/g,' ')
-    .replace(/[{}]/g,'')
-    .replace(/\\/g,' ')
-    .replace(/\s+/g,' ')
-    .trim();
+  const functions=new Map(Object.entries({
+    sin:'sine',cos:'cosine',tan:'tangent',sec:'secant',csc:'cosecant',
+    arcsin:'arc sine',arccos:'arc cosine',arctan:'arc tangent',
+    cot:'cotangent',ln:'natural log',log:'log',exp:'exponential'
+  }));
+  const symbols=new Map(Object.entries({
+    pi:'pi',theta:'theta',alpha:'alpha',beta:'beta',infty:'infinity',
+    gamma:'gamma',delta:'delta',mp:'minus or plus',
+    cdot:'times',times:'times',div:'divided by',pm:'plus or minus',
+    le:'less than or equal to',leq:'less than or equal to',
+    ge:'greater than or equal to',geq:'greater than or equal to',
+    ne:'not equal to',neq:'not equal to'
+  }));
+  const operators=new Map(Object.entries({
+    '+':'plus','=':'equals','*':'times','×':'times','÷':'divided by',
+    '≤':'less than or equal to','≥':'greater than or equal to',
+    '≠':'not equal to','<':'less than','>':'greater than'
+  }));
+  // Match Python's Unicode whitespace and decimal digits, not JS's ASCII \d.
+  const space='[\\u0009-\\u000d\\u001c-\\u0020\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]';
+  const whitespace=new RegExp(`^${space}+$`,'u');
+  const trim=value=>value.replace(new RegExp(`^${space}+|${space}+$`,'gu'),'');
+  const clean=value=>trim(value.replace(new RegExp(`${space}+`,'gu'),' '))
+    .replace(/ +([.,;:!?])/g,'$1');
+  const tokenPattern=new RegExp(`\\$\\$?|\\\\[a-zA-Z]+|\\\\[\\s\\S]|[a-zA-Z]+|\\p{Nd}+(?:\\.\\p{Nd}+)?|${space}+|[\\s\\S]`,'gu');
+  const operand=/^(?:\p{Nd}+(?:\.\p{Nd}+)?|[a-zA-Z])$/u;
+  const scopedPattern=new RegExp(`[+=/*×÷]|[\\p{L}\\p{N}_)}]${space}*[-−]|\\\\(?:cdot|times|div)(?![\\p{L}\\p{N}_])|\\p{Nd}${space}*[a-zA-Z\\\\(]|\\b[a-zA-Z]${space}+[a-zA-Z]\\b`,'u');
+  class Reader{
+    constructor(value,math=false){
+      this.tokens=value.match(tokenPattern)||[];
+      this.pos=0;
+      this.math=math;
+    }
+    peek(){
+      let pos=this.pos;
+      while(pos<this.tokens.length&&whitespace.test(this.tokens[pos]))pos++;
+      return pos<this.tokens.length?this.tokens[pos]:'';
+    }
+    take(){
+      while(this.pos<this.tokens.length&&whitespace.test(this.tokens[this.pos]))this.pos++;
+      const token=this.peek();
+      if(token)this.pos++;
+      return token;
+    }
+    argument(){
+      while(this.pos<this.tokens.length&&whitespace.test(this.tokens[this.pos]))this.pos++;
+      const token=this.peek();
+      if(['{','(','['].includes(token)){
+        const end={'{':'}','(':')','[':']'}[token];
+        const start=this.pos+1;
+        let depth=1;
+        this.pos++;
+        while(this.pos<this.tokens.length){
+          const current=this.tokens[this.pos];
+          if(current===token)depth++;
+          else if(current===end){
+            depth--;
+            if(depth===0)break;
+          }
+          this.pos++;
+        }
+        const raw=this.tokens.slice(start,this.pos).join('');
+        if(this.pos<this.tokens.length)this.pos++;
+        return [new Reader(raw,true).read(),raw];
+      }
+      if(!token)return ['',''];
+      const name=token.replace(/^\\+/,'');
+      if(functions.has(name)||(token.startsWith('\\')&&(symbols.has(name)||['frac','dfrac','tfrac','sqrt'].includes(name)))){
+        const start=this.pos;
+        const spoken=this.read(true);
+        return [spoken,this.tokens.slice(start,this.pos).join('')];
+      }
+      this.pos++;
+      if(['-','−','+'].includes(token)){
+        const [spoken,raw]=this.argument();
+        return [(token!=='+'?'negative ':'positive ')+spoken,token+raw];
+      }
+      return [new Reader(token,true).read(),token];
+    }
+    power(){
+      const [spoken,raw]=this.argument();
+      if(trim(raw)==='2')return 'squared';
+      if(trim(raw)==='3')return 'cubed';
+      const simple=/^-?(?:\p{Nd}+(?:\.\p{Nd}+)?|[a-zA-Z])$/u.test(trim(raw));
+      return `to the power of ${spoken}${simple?'':' end exponent'}`;
+    }
+    startsOperand(){
+      let pos=this.pos;
+      while(pos<this.tokens.length&&(whitespace.test(this.tokens[pos])||['$','$$','\\(','\\[','\\)','\\]'].includes(this.tokens[pos])))pos++;
+      const token=pos<this.tokens.length?this.tokens[pos]:'';
+      const name=token.replace(/^\\+/,'');
+      return ['{','(','[','-','−'].includes(token)||operand.test(token)||
+        (token.startsWith('\\')&&(functions.has(name)||symbols.has(name)||
+          ['frac','dfrac','tfrac','sqrt'].includes(name)))||functions.has(name);
+    }
+    scoped(spoken,raw){
+      return scopedPattern.test(raw)?`open parenthesis ${spoken} close parenthesis`:spoken;
+    }
+    read(single=false){
+      const out=[];
+      let previousMath=false;
+      while(this.pos<this.tokens.length){
+        const token=this.tokens[this.pos++];
+        if(whitespace.test(token)){
+          out.push(' ');
+          continue;
+        }
+        if(['$','$$','\\(','\\[','\\)','\\]'].includes(token)){
+          this.math=token.startsWith('$')?!this.math:['\\(','\\['].includes(token);
+          out.push(' ');
+          continue;
+        }
+        const name=token.replace(/^\\+/,'');
+        const command=token.startsWith('\\');
+        if(command&&['frac','dfrac','tfrac'].includes(name)){
+          const [numerator,rawNum]=this.argument();
+          const [denominator,rawDen]=this.argument();
+          const spoken=trim(rawNum)==='d'&&new RegExp(`^d${space}*[a-zA-Z]$`,'u').test(trim(rawDen))
+            ?`derivative with respect to ${trim(rawDen).slice(-1)}`
+            :`start fraction ${numerator} over ${denominator} end fraction`;
+          out.push(` ${spoken} `);
+          previousMath=true;
+        }else if(functions.has(name)&&(command||['(','{','^','_'].includes(this.peek())||this.startsOperand())){
+          let power='';
+          let base='';
+          while(this.peek()==='^'||(name==='log'&&this.peek()==='_')){
+            if(this.take()==='^')power+=' '+this.power();
+            else{
+              const [baseSpoken,baseRaw]=this.argument();
+              base=' base '+this.scoped(baseSpoken,baseRaw);
+            }
+          }
+          let spoken=functions.get(name)+power+base;
+          if(this.startsOperand()){
+            // TeX braces are invisible; only visible brackets power the function.
+            const grouped=['(','['].includes(this.peek());
+            let [arg,raw]=this.argument();
+            if(this.peek()==='^'){
+              this.take();
+              const suffix=' '+this.power();
+              if(grouped)spoken=functions.get(name)+power+suffix+base;
+              else arg+=suffix;
+            }
+            spoken+=' of '+this.scoped(arg,raw);
+          }
+          out.push(` ${spoken} `);
+          previousMath=true;
+        }else if(command&&name==='sqrt'){
+          let index='';
+          if(this.peek()==='[')[index]=this.argument();
+          const [arg,raw]=this.argument();
+          const prefix=index?`root of order ${index}`:'square root';
+          out.push(` ${prefix} of ${this.scoped(arg,raw)} end root `);
+          previousMath=true;
+        }else if(command&&['text','mathrm','operatorname'].includes(name)){
+          const [arg]=this.argument();
+          out.push(` ${arg} `);
+          previousMath=false;
+        }else if(command&&symbols.has(name)){
+          out.push(` ${symbols.get(name)} `);
+          previousMath=['pi','theta','alpha','beta','gamma','delta','infty'].includes(name);
+        }else if(token==='^'){
+          out.push(' '+this.power()+' ');
+          previousMath=true;
+        }else if(token==='-'||token==='−'){
+          if(this.math||this.startsOperand()){
+            out.push(previousMath?' minus ':' negative ');
+            previousMath=false;
+          }else{
+            out.push(token);
+            previousMath=false;
+          }
+        }else if(operators.has(token)){
+          out.push(` ${operators.get(token)} `);
+          previousMath=false;
+        }else if(token==='/'&&(this.math||previousMath)){
+          out.push(' over ');
+          previousMath=false;
+        }else if(['{','(','['].includes(token)){
+          this.pos--;
+          const [arg,raw]=this.argument();
+          const isMath=this.math||this.peek()==='^'||/[\\^=+*/]|\p{Nd}|^[a-zA-Z]$/u.test(raw);
+          if(token==='{'||isMath)out.push(` open parenthesis ${arg} close parenthesis `);
+          else out.push(token+raw+{'(':')','[':']'}[token]);
+          previousMath=isMath;
+        }else if(command&&['\\,','\\;','\\!','\\ ','\\\\'].includes(token)){
+          out.push(' ');
+        }else{
+          const isMath=operand.test(token);
+          if(isMath&&previousMath)out.push(' ');
+          out.push(token);
+          previousMath=isMath;
+        }
+        if(single)break;
+      }
+      return clean(out.join(''));
+    }
+  }
+  text=String(text||'')
+    .replace(/\\(?:left|right)(?![\p{L}\p{N}_])/gu,'')
+    .replace(/\\(?:begin|end)\{[^}]+\}/g,' ');
+  return new Reader(text).read();
 }
+
 function speakForTavus(text){
-  window.digitalProfessorTavus?.speakText?.(toTavusSpeech(text));
+  return window.digitalProfessorTavus?.speakText?.(toTavusSpeech(text));
 }
-function assessmentQuestionSpeech(question){
+function assessmentQuestionSpeech(question,questionNumber=0,questionLimit=0){
   const prompt=toTavusSpeech(question?.prompt_latex||'');
+  const progress=questionNumber&&questionLimit?`Question ${questionNumber} of ${questionLimit}. `:'';
   const choices=(question?.choices||[]).map(choice=>`${choice.choice_id}: ${toTavusSpeech(choice.content_latex)}`).join('. ');
-  return `${prompt}${choices?` ${choices}`:''}`.trim();
+  return `${progress}${prompt}${choices?` ${choices}`:''}`.trim();
 }
-function addSources(el,sources=[]){if(!sources.length)return;const box=document.createElement('div');box.className='sources';const label=document.createElement('strong');label.textContent='Relevant passages from your course material';box.appendChild(label);sources.forEach(s=>{const a=document.createElement('a');a.target='_blank';a.rel='noopener';a.href=s.highlight_url;a.textContent=`${s.filename}, page ${s.page_number}, lines ${s.line_start}-${s.line_end}`;box.appendChild(a)});el.appendChild(box)}
-function bubble(text,kind,sources=[]){const el=document.createElement('div');el.className='bubble '+kind;const content=document.createElement('span');renderRichText(content,text);el.appendChild(content);addSources(el,sources);$('#chatMessages').appendChild(el);$('#chatMessages').scrollTop=$('#chatMessages').scrollHeight;return el}
+function bubble(text,kind){const el=document.createElement('div');el.className='bubble '+kind;const content=document.createElement('span');renderRichText(content,text);el.appendChild(content);$('#chatMessages').appendChild(el);$('#chatMessages').scrollTop=$('#chatMessages').scrollHeight;return el}
 function typingBubble(){const el=document.createElement('div');el.className='bubble assistant typing';el.setAttribute('aria-label','Digital Professor is typing');el.innerHTML='<i></i><i></i><i></i>';$('#chatMessages').appendChild(el);$('#chatMessages').scrollTop=$('#chatMessages').scrollHeight;return el}
-async function assistantBubble(text,sources=[]){bubble(text,'assistant',sources)}
+async function assistantBubble(text){bubble(text,'assistant')}
 async function transitionTutoringToAssessment(out){
   if(!out?.tutoring_completed||state.tutoringAssessmentStarted||state.assessmentId)return;
   state.tutoringAssessmentStarted=true;
@@ -281,33 +467,63 @@ async function transitionTutoringToAssessment(out){
     else if(++attempts>=30){clearInterval(timer);$('#assessmentStartResult').textContent='Tutoring complete. Choose Start course assessment to begin.'}
   },500);
 }
-async function sendTurn(text,{showStudent=true}={}){
-if(showStudent)bubble(text,'student');$('#sendButton').disabled=true;const progress=startProgress('turn',['Preserving student input…','Retrieving course evidence…','Selecting tutoring action…','Preparing response…']);const typing=typingBubble();
-try{const out=await api(`/api/sessions/${state.sessionId}/turns`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text})});typing.remove();finishProgress(progress,'Response ready.');await assistantBubble(out.message,out.sources);speakForTavus(out.message);await loadActivity();await transitionTutoringToAssessment(out);return out}
-catch(err){
-  if(err?.status===404&&/Session not found/i.test(String(err?.message||''))){
-    try{
-      const course_id=$('#courseSelect').value;
-      if(!course_id)throw new Error('Session expired and no course is selected to restart chat.');
-      localStorage.removeItem('digitalProfessorSessionId');
-      state.sessionId=null;
-      const restarted=await api('/api/sessions',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({course_id,question:text,diagnostic_logging:$('#diagnosticToggle').checked})});
-      state.sessionId=restarted.session_id;
-      localStorage.setItem('digitalProfessorSessionId',restarted.session_id);
-      $('#chatNav').disabled=false;$('#activityNav').disabled=false;$('#startPanel').classList.add('hidden');$('#chatPanel').classList.remove('hidden');
-      const out=await api(`/api/sessions/${state.sessionId}/turns`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text})});
-      typing.remove();finishProgress(progress,'Session recovered. Response ready.');
-      await assistantBubble(out.message,out.sources);speakForTavus(out.message);await loadActivity();await transitionTutoringToAssessment(out);return out;
-    }catch(recoverErr){
-      typing.remove();finishProgress(progress,'Request failed.',false);await assistantBubble(`Request failed: ${recoverErr.message}`);return;
-    }
+async function requestTutoringTurn(text){
+  const postTurn=()=>api(`/api/sessions/${state.sessionId}/turns`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text})});
+  try{return await postTurn()}
+  catch(error){
+    if(error?.status!==404||!/Session not found/i.test(String(error?.message||'')))throw error;
   }
-  typing.remove();finishProgress(progress,'Request failed.',false);await assistantBubble(`Request failed: ${err.message}`)
+  const course_id=$('#courseSelect').value;
+  if(!course_id)throw new Error('Session expired and no course is selected to restart chat.');
+  localStorage.removeItem('digitalProfessorSessionId');
+  state.sessionId=null;
+  const restarted=await api('/api/sessions',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({course_id,question:text,diagnostic_logging:$('#diagnosticToggle').checked})});
+  state.sessionId=restarted.session_id;
+  localStorage.setItem('digitalProfessorSessionId',restarted.session_id);
+  $('#chatNav').disabled=false;$('#activityNav').disabled=false;$('#startPanel').classList.add('hidden');$('#chatPanel').classList.remove('hidden');
+  return postTurn();
 }
-finally{$('#sendButton').disabled=false}
+function reportTutoringWarning(action,error){
+  console.warn(`Tutoring ${action}:`,error);
+  $('#turnProgressWrap').classList.remove('hidden');
+  $('#turnProgressText').className='error';
+  $('#turnProgressText').textContent=`Response received. ${action}. You can continue in text; do not resend this turn.`;
+}
+async function sendTurn(text,{showStudent=true}={}){
+  if($('#sendButton').disabled)return;
+  if(showStudent)bubble(text,'student');
+  $('#sendButton').disabled=true;
+  const progress=startProgress('turn',['Preserving student input…','Retrieving course evidence…','Selecting tutoring action…','Preparing response…']);
+  const typing=typingBubble();
+  try{
+    let out;
+    try{out=await requestTutoringTurn(text)}
+    catch(error){
+      console.error('Could not confirm the tutoring turn:',error);
+      if(!$('#chatInput').value)$('#chatInput').value=text;
+      finishProgress(progress,'Could not confirm a response. Your draft is kept. Check your connection and refresh the conversation before trying again.',false);
+      return;
+    }
+    typing.remove();finishProgress(progress,'Response received.');
+    await assistantBubble(out.message);
+    try{await speakForTavus(out.message)}
+    catch(error){reportTutoringWarning('Voice playback is unavailable',error)}
+    try{await loadActivity()}
+    catch(error){reportTutoringWarning('Activity could not refresh; reopen Activity log to check it',error)}
+    try{await window.digitalProfessorTavus?.refreshTutoringSession?.(300)}
+    catch(error){reportTutoringWarning('The shared transcript could not refresh; reload to check it',error)}
+    try{await transitionTutoringToAssessment(out)}
+    catch(error){
+      state.tutoringAssessmentStarted=false;
+      reportTutoringWarning('Assessment could not open; use the Assessments tab',error);
+    }
+    return out;
+  }finally{
+    clearInterval(progress.timer);typing.remove();$('#sendButton').disabled=false;
+  }
 }
 $('#startButton').onclick=async()=>{const course_id=$('#courseSelect').value,question=$('#initialQuestion').value.trim();if(!course_id||!question){$('#startResult').textContent='Select a course and enter a question.';return}$('#startButton').disabled=true;$('#startResult').textContent='';const progress=startProgress('start',['Analysing question…','Matching course concepts…','Building question schema…','Starting session…']);try{const out=await api('/api/sessions',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({course_id,question,diagnostic_logging:$('#diagnosticToggle').checked})});finishProgress(progress,'Session ready.');state.sessionId=out.session_id;localStorage.setItem('digitalProfessorSessionId',out.session_id);$('#activityNav').disabled=false;$('#startPanel').classList.add('hidden');$('#chatPanel').classList.remove('hidden');await sendTurn(question)}catch(err){finishProgress(progress,'Session failed.',false);$('#startResult').innerHTML=message(err.message,'error');$('#startButton').disabled=false}};
-$('#chatForm').onsubmit=async e=>{e.preventDefault();const text=$('#chatInput').value.trim();if(!text)return;$('#chatInput').value='';await sendTurn(text)};
+$('#chatForm').onsubmit=async e=>{e.preventDefault();const input=$('#chatInput'),draft=input.value,text=draft.trim();if(!text||$('#sendButton').disabled)return;const out=await sendTurn(text);if(out&&input.value===draft)input.value=''};
 (function(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;const btn=$('#micButton');if(!SR||!btn)return;btn.classList.remove('hidden');let rec=null,active=false;btn.onclick=()=>{if(active){rec.stop();return}rec=new SR();rec.continuous=true;rec.interimResults=true;rec.lang='en-US';const base=$('#chatInput').value;let final='';rec.onresult=e=>{let interim='';for(let i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)final+=e.results[i][0].transcript+' ';else interim+=e.results[i][0].transcript}const sep=base&&(final||interim)?' ':'';$('#chatInput').value=base+sep+final+interim};rec.onend=()=>{active=false;btn.classList.remove('recording');btn.title='Voice input';const sep=base&&final?' ':'';$('#chatInput').value=(base+sep+final).trim()};rec.onerror=e=>{active=false;btn.classList.remove('recording');btn.title='Voice input';if(e.error!=='aborted'&&e.error!=='no-speech')console.warn('Speech recognition error:',e.error)};rec.start();active=true;btn.classList.add('recording');btn.title='Stop recording'}})();
 function providerPayload(){const numberOrNull=value=>value===''?null:Number(value);return{provider:$('#providerName').value,model:$('#providerModel').value,base_url:$('#providerBaseUrl').value||null,input_cost_per_million:numberOrNull($('#inputPrice').value),output_cost_per_million:numberOrNull($('#outputPrice').value),handwriting_model:$('#handwritingModel').value}}
 async function applyProviderSettings(){return api('/api/provider/settings',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(providerPayload())})}
@@ -318,14 +534,14 @@ function activityValue(parent,label,value){const dt=document.createElement('dt')
 
 
 function renderLearnerStateSummary(ls,card){if(!ls)return;const dx=ls.last_diagnosis;const open=ls.open_gaps||[];const closed=ls.closed_gaps||[];if(!dx&&!open.length&&!closed.length)return;const badgeCls=dx==='CORRECT'?'conf-high':(!dx||dx==='UNCLEAR')?'conf-low':'conf-medium';const parts=[];if(ls.phase)parts.push(`phase: ${ls.phase}`);parts.push(`${open.length} open · ${closed.length} closed`);let body='';if(open.length){body+='<div class="ls-gaps-label">Open gaps</div>';body+=open.map(g=>`<div class="ls-gap ls-gap-open"><span class="ls-gap-slot">${esc(g.target_slot)}</span><span class="ls-gap-req">${esc(g.requirement)}</span><span class="conf-badge ${g.status==='partial'?'conf-medium':'conf-low'}">${esc(g.status)}</span></div>`).join('')}if(closed.length){body+='<div class="ls-gaps-label">Closed gaps</div>';body+=closed.map(g=>`<div class="ls-gap ls-gap-closed"><span class="ls-gap-slot">${esc(g.target_slot)}</span><span class="ls-gap-req">${esc(g.requirement)}</span><span class="conf-badge conf-high">closed</span></div>`).join('')}if(ls.diagnostic_hypotheses&&ls.diagnostic_hypotheses.length){const h=ls.diagnostic_hypotheses[0];if(h.summary)body+=`<div class="ls-gaps-label">Assessment</div><div class="ls-gap">${esc(h.summary)}</div>`}card.insertAdjacentHTML('beforeend',`<div class="review-item dn-group ls-group" style="margin-top:10px"><button type="button" class="dn-summary" onclick="toggleDN(this)" aria-expanded="false"><div><div class="review-field-name">Learner State <span class="conf-badge ${esc(badgeCls)}">${esc(dx||'pending')}</span></div><div class="review-loc">${esc(parts.join(' · '))}</div></div><span class="dn-chevron">▼</span></button><div class="dn-body hidden">${body||'<div class="ls-gap" style="color:var(--muted)">No gap data yet.</div>'}</div></div>`)}
-async function loadActivity(){if(!state.sessionId)return;try{const out=await api(`/api/sessions/${state.sessionId}/activity`);const list=$('#activityList');list.textContent='';if(!out.turns||!out.turns.length){list.innerHTML='<p class="muted">No completed turns yet.</p>';return}out.turns.slice().reverse().forEach(turn=>{const card=document.createElement('article');card.className='activity-card';const header=document.createElement('header');header.innerHTML=`<strong>${esc(turn.turn_id)}</strong><span>${esc(turn.modality||'input')}</span>`;const dl=document.createElement('dl');activityValue(dl,'Preserved input',turn.input);if(turn.recognized_input!==turn.input)activityValue(dl,'Recognized as',turn.recognized_input);const d=turn.decision_summary||{};activityValue(dl,'Decision',`${d.action_type||'unknown'} · phase ${d.phase||'unknown'} · help ${d.help_level??'unknown'} · ${d.grounding_status||'unknown'}`);activityValue(dl,'Output',turn.output);card.append(header,dl);addSources(card,turn.sources||[]);renderLearnerStateSummary(turn.learner_state,card);list.appendChild(card)})}catch(err){$('#activityList').innerHTML=message(err.message,'error')}}
+async function loadActivity(){if(!state.sessionId)return;try{const out=await api(`/api/sessions/${state.sessionId}/activity`);const list=$('#activityList');list.textContent='';if(!out.turns||!out.turns.length){list.innerHTML='<p class="muted">No completed turns yet.</p>';return}out.turns.slice().reverse().forEach(turn=>{const card=document.createElement('article');card.className='activity-card';const header=document.createElement('header');header.innerHTML=`<strong>${esc(turn.turn_id)}</strong><span>${esc(turn.modality||'input')}</span>`;const dl=document.createElement('dl');activityValue(dl,'Preserved input',turn.input);if(turn.recognized_input!==turn.input)activityValue(dl,'Recognized as',turn.recognized_input);const d=turn.decision_summary||{};activityValue(dl,'Decision',`${d.action_type||'unknown'} · phase ${d.phase||'unknown'} · help ${d.help_level??'unknown'} · ${d.grounding_status||'unknown'}`);activityValue(dl,'Output',turn.output);card.append(header,dl);renderLearnerStateSummary(turn.learner_state,card);list.appendChild(card)})}catch(err){$('#activityList').innerHTML=message(err.message,'error')}}
 
-async function loadActivity(){const list=$('#activityList');list.textContent='';let count=0;try{if(state.sessionId){const out=await api(`/api/sessions/${state.sessionId}/activity`);out.turns.slice().reverse().forEach(turn=>{count+=1;const card=document.createElement('article');card.className='activity-card';const header=document.createElement('header');header.innerHTML=`<strong>${esc(turn.turn_id)}</strong><span>${esc(turn.modality||'input')}</span>`;const dl=document.createElement('dl');activityValue(dl,'Preserved input',turn.input);if(turn.recognized_input!==turn.input)activityValue(dl,'Recognized as',turn.recognized_input);const d=turn.decision_summary||{};activityValue(dl,'Decision',`${d.action_type||'unknown'} · phase ${d.phase||'unknown'} · help ${d.help_level??'unknown'} · ${d.grounding_status||'unknown'}`);activityValue(dl,'Output',turn.output);card.append(header,dl);addSources(card,turn.sources||[]);list.appendChild(card)})}if(state.assessmentId){const out=await api(`/api/assessments/${state.assessmentId}/activity`);out.events.slice().reverse().forEach(event=>{count+=1;const card=document.createElement('article');card.className='activity-card';const header=document.createElement('header');header.innerHTML=`<strong>${esc(event.event.replaceAll('_',' '))}</strong><span>assessment</span>`;const dl=document.createElement('dl'),details=event.details||{};if(details.question?.prompt_latex)activityValue(dl,'Question',details.question.prompt_latex);if(details.preserved_input)activityValue(dl,'Response',details.preserved_input);if(details.evaluation){activityValue(dl,'Score',details.evaluation.correctness_score);activityValue(dl,'Feedback',details.evaluation.feedback_latex);addSources(card,details.evaluation.grounding_refs||[])}if(details.rating)activityValue(dl,'Rating',details.rating.perceived_difficulty);if(details.decision)activityValue(dl,'Adaptation',`${details.decision.previous_level} → ${details.decision.next_level}: ${details.decision.rationale}`);card.append(header,dl);list.appendChild(card)})}if(!count)list.innerHTML='<p class="muted">No completed tutoring or assessment activity yet.</p>'}catch(err){list.innerHTML=message(err.message,'error')}}
+async function loadActivity(){const list=$('#activityList');list.textContent='';let count=0;try{if(state.sessionId){const out=await api(`/api/sessions/${state.sessionId}/activity`);out.turns.slice().reverse().forEach(turn=>{count+=1;const card=document.createElement('article');card.className='activity-card';const header=document.createElement('header');header.innerHTML=`<strong>${esc(turn.turn_id)}</strong><span>${esc(turn.modality||'input')}</span>`;const dl=document.createElement('dl');activityValue(dl,'Preserved input',turn.input);if(turn.recognized_input!==turn.input)activityValue(dl,'Recognized as',turn.recognized_input);const d=turn.decision_summary||{};activityValue(dl,'Decision',`${d.action_type||'unknown'} · phase ${d.phase||'unknown'} · help ${d.help_level??'unknown'} · ${d.grounding_status||'unknown'}`);activityValue(dl,'Output',turn.output);card.append(header,dl);list.appendChild(card)})}if(state.assessmentId){const out=await api(`/api/assessments/${state.assessmentId}/activity`);out.events.slice().reverse().forEach(event=>{count+=1;const card=document.createElement('article');card.className='activity-card';const header=document.createElement('header');header.innerHTML=`<strong>${esc(event.event.replaceAll('_',' '))}</strong><span>assessment</span>`;const dl=document.createElement('dl'),details=event.details||{};if(details.question?.prompt_latex)activityValue(dl,'Question',details.question.prompt_latex);if(details.preserved_input)activityValue(dl,'Response',details.preserved_input);if(details.evaluation){activityValue(dl,'Score',details.evaluation.correctness_score);activityValue(dl,'Feedback',details.evaluation.feedback_latex);}if(details.rating)activityValue(dl,'Rating',details.rating.perceived_difficulty);if(details.decision)activityValue(dl,'Adaptation',`${details.decision.previous_level} → ${details.decision.next_level}: ${details.decision.rationale}`);card.append(header,dl);list.appendChild(card)})}if(!count)list.innerHTML='<p class="muted">No completed tutoring or assessment activity yet.</p>'}catch(err){list.innerHTML=message(err.message,'error')}}
 $('#refreshActivity').onclick=loadActivity;
-async function restoreSession(){const id=localStorage.getItem('digitalProfessorSessionId');if(!id)return;try{const saved=await api(`/api/sessions/${id}`);state.sessionId=id;$('#chatNav').disabled=false;$('#activityNav').disabled=false;$('#startPanel').classList.add('hidden');$('#chatPanel').classList.remove('hidden');$('#chatMessages').innerHTML='';saved.transcript.forEach(item=>bubble(item.content,item.role==='student'?'student':'assistant',item.sources||[]));await loadActivity()}catch{localStorage.removeItem('digitalProfessorSessionId')}}
+async function restoreSession(){const id=localStorage.getItem('digitalProfessorSessionId');if(!id)return;try{const saved=await api(`/api/sessions/${id}`);state.sessionId=id;$('#chatNav').disabled=false;$('#activityNav').disabled=false;$('#startPanel').classList.add('hidden');$('#chatPanel').classList.remove('hidden');$('#chatMessages').innerHTML='';saved.transcript.forEach(item=>bubble(item.content,item.role==='student'?'student':'assistant'));await loadActivity()}catch{localStorage.removeItem('digitalProfessorSessionId')}}
 let pendingRecognition=null;const supportedHandwriting=file=>file&&(file.type.startsWith('image/')||file.type==='application/pdf'||/\.(png|jpe?g|webp|pdf)$/i.test(file.name));function updateRecognizedPreview(){renderRichText($('#recognizedPreview'),$('#recognizedContent').value||'Enter or edit LaTeX to preview it here.')}$('#recognizedContent').addEventListener('input',updateRecognizedPreview);$('#handwritingButton').onclick=()=>{const menu=$('#attachMenu');menu.classList.toggle('hidden');$('#handwritingButton').setAttribute('aria-expanded',String(!menu.classList.contains('hidden')))};$('#cameraButton').onclick=()=>{$('#attachMenu').classList.add('hidden');$('#handwritingCamera').click()};$('#fileButton').onclick=()=>{$('#attachMenu').classList.add('hidden');$('#handwritingFile').click()};async function ingestHandwriting(file){if(!file)return;if(!state.sessionId){$('#startResult').innerHTML=message('Start a tutoring session before adding handwritten work.','error');return}if(!supportedHandwriting(file)){await assistantBubble('That attachment is not supported. Drop a PNG, JPEG, WebP, or PDF.');return}const progress=startProgress('handwriting',['Preserving original image…','Uploading handwriting…','Rendering pages…','Recognizing notation…','Checking ambiguities…']);const body=new FormData();body.append('file',file);$('#handwritingResult').textContent='Processing handwritten work…';$('#handwritingReview').classList.remove('hidden');$('#handwritingReview').scrollIntoView({behavior:'smooth',block:'start'});try{pendingRecognition=await api(`/api/sessions/${state.sessionId}/handwriting/recognitions`,{method:'POST',body});finishProgress(progress,'Recognition ready for confirmation.');$('#recognizedContent').value=pendingRecognition.recognized_content;updateRecognizedPreview();$('#ambiguityFields').innerHTML=pendingRecognition.ambiguities.filter(a=>a.meaning_may_change).map(a=>`<div class="field"><label>${esc(a.description||a.region)} (${esc(a.raw_value)})</label><input data-ambiguity="${esc(a.ambiguity_id)}" placeholder="Confirmed symbol or expression"></div>`).join('');$('#handwritingResult').textContent='Recognition is ready. Confirm it before tutoring continues.';$('#handwritingReview').scrollIntoView({behavior:'smooth',block:'start'})}catch(err){finishProgress(progress,'Handwriting processing failed.',false);$('#handwritingResult').innerHTML=message(err.message,'error')}}$('#handwritingFile').onchange=()=>ingestHandwriting($('#handwritingFile').files[0]);$('#handwritingCamera').onchange=()=>ingestHandwriting($('#handwritingCamera').files[0]);
 const dropTargets=[$('#chatPanel')];let dragDepth=0;dropTargets.forEach(target=>{target.addEventListener('dragenter',event=>{if([...event.dataTransfer.items].some(item=>item.kind==='file')){event.preventDefault();dragDepth+=1;target.classList.add('drop-active')}});target.addEventListener('dragover',event=>{if([...event.dataTransfer.items].some(item=>item.kind==='file')){event.preventDefault();event.dataTransfer.dropEffect='copy'}});target.addEventListener('dragleave',()=>{dragDepth=Math.max(0,dragDepth-1);if(!dragDepth)dropTargets.forEach(item=>item.classList.remove('drop-active'))});target.addEventListener('drop',event=>{event.preventDefault();dragDepth=0;dropTargets.forEach(item=>item.classList.remove('drop-active'));const file=[...event.dataTransfer.files].find(supportedHandwriting);if(file)ingestHandwriting(file);else assistantBubble('Drop a handwritten PNG, JPEG, WebP, or PDF.')})});
-$('#confirmHandwriting').onclick=async()=>{if(!pendingRecognition)return;const ambiguity_resolutions={};document.querySelectorAll('[data-ambiguity]').forEach(input=>ambiguity_resolutions[input.dataset.ambiguity]=input.value);const confirmed=$('#recognizedContent').value;const typing=typingBubble();try{bubble(confirmed,'student');const out=await api(`/api/sessions/${state.sessionId}/handwriting/confirmations`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({recognition_id:pendingRecognition.recognition_id,confirmed_content:confirmed,ambiguity_resolutions})});typing.remove();await assistantBubble(out.message,out.sources);pendingRecognition=null;$('#handwritingReview').classList.add('hidden');$('#handwritingFile').value='';await loadActivity()}catch(err){typing.remove();$('#handwritingResult').innerHTML=message(err.message,'error')}};
+$('#confirmHandwriting').onclick=async()=>{if(!pendingRecognition)return;const ambiguity_resolutions={};document.querySelectorAll('[data-ambiguity]').forEach(input=>ambiguity_resolutions[input.dataset.ambiguity]=input.value);const confirmed=$('#recognizedContent').value;const typing=typingBubble();try{bubble(confirmed,'student');const out=await api(`/api/sessions/${state.sessionId}/handwriting/confirmations`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({recognition_id:pendingRecognition.recognition_id,confirmed_content:confirmed,ambiguity_resolutions})});typing.remove();await assistantBubble(out.message);pendingRecognition=null;$('#handwritingReview').classList.add('hidden');$('#handwritingFile').value='';await loadActivity()}catch(err){typing.remove();$('#handwritingResult').innerHTML=message(err.message,'error')}};
 
 loadProviderCatalog().then(()=>Promise.all([loadStatus(),loadCourses()])).then(restoreSession);
 let tutoringCompletionPoll=null;
@@ -466,7 +682,7 @@ function resetAssessmentSetup(courseId,forgetSession=true){
   $('#assessmentCourseSelect').value=courseId;
   $('#assessmentStartPanel').classList.remove('hidden');
   for(const id of ['assessmentQuestionPanel','assessmentEvaluationPanel','assessmentRatingSection','assessmentProgressWrap','generateAssessmentBankButton'])$('#'+id).classList.add('hidden');
-  for(const id of ['assessmentStartResult','assessmentResponseResult','assessmentRatingResult','assessmentCourseConclusion','assessmentScore','assessmentFeedback','assessmentQuestionProgress','assessmentPrompt','assessmentChoices','assessmentDimensions','assessmentSources','assessmentAttemptSources'])$('#'+id).textContent='';
+  for(const id of ['assessmentStartResult','assessmentResponseResult','assessmentRatingResult','assessmentCourseConclusion','assessmentScore','assessmentFeedback','assessmentQuestionProgress','assessmentPrompt','assessmentChoices','assessmentDimensions'])$('#'+id).textContent='';
   $('#assessmentResponse').value='';
   $('#startAssessmentButton').disabled=true;$('#generateAssessmentBankButton').disabled=false;
   $('#assessmentBankStatus').textContent=courseId?'Checking the question bank…':'Select a course to check its question bank.';
@@ -619,9 +835,9 @@ function setAnswerControls(mode){
 }
 function renderAssessmentQuestion(question,questionNumber=0,questionLimit=20){
   if(!question)return;
-  const form=$('#assessmentResponseForm');form.dataset.questionId=question.assessment_question_id;
+  const form=$('#assessmentResponseForm');pendingAnswer=null;answerRevision++;form.dataset.questionId=question.assessment_question_id;
   form.dataset.nextAttempt='1';delete form.dataset.maxAttempts;
-  $('#assessmentStartPanel').classList.add('hidden');$('#assessmentQuestionPanel').classList.remove('hidden');$('#assessmentEvaluationPanel').classList.add('hidden');form.classList.remove('hidden');$('#assessmentRatingSection').classList.remove('hidden');$('#assessmentCourseConclusion').textContent='';$('#assessmentQuestionLabel').textContent=`${question.question_type.replaceAll('_',' ')} question`;$('#assessmentDifficultyLabel').textContent=`difficulty ${question.difficulty_level}`;$('#assessmentQuestionProgress').textContent=`Question ${questionNumber||1} of ${questionLimit||20} · knowledge point: ${(question.concept_ids||[]).join(', ')}`;renderRichText($('#assessmentPrompt'),question.prompt_latex);const choicesEl=$('#assessmentChoices');choicesEl.innerHTML='';(question.choices||[]).forEach(choice=>{const label=document.createElement('label');label.className='check course';const input=document.createElement('input');input.type='radio';input.name='assessmentChoice';input.value=choice.choice_id;input.onchange=()=>{$('#assessmentResponse').value=input.value};const span=document.createElement('span');const strong=document.createElement('strong');strong.textContent=choice.choice_id;const content=document.createElement('span');renderRichText(content,choice.content_latex);span.appendChild(strong);span.appendChild(document.createTextNode(' '));span.appendChild(content);label.appendChild(input);label.appendChild(span);choicesEl.appendChild(label)});$('#assessmentResponse').value='';$('#assessmentResponseResult').textContent='';$('#assessmentAttemptSources').textContent='';$('#assessmentRatingResult').textContent='';
+  $('#assessmentStartPanel').classList.add('hidden');$('#assessmentQuestionPanel').classList.remove('hidden');$('#assessmentEvaluationPanel').classList.add('hidden');form.classList.remove('hidden');$('#assessmentRatingSection').classList.remove('hidden');$('#assessmentCourseConclusion').textContent='';$('#assessmentQuestionLabel').textContent=`${question.question_type.replaceAll('_',' ')} question`;$('#assessmentDifficultyLabel').textContent=`difficulty ${question.difficulty_level}`;$('#assessmentQuestionProgress').textContent=`Question ${questionNumber||1} of ${questionLimit||5} · knowledge point: ${(question.concept_ids||[]).join(', ')}`;renderRichText($('#assessmentPrompt'),question.prompt_latex);const choicesEl=$('#assessmentChoices');choicesEl.innerHTML='';(question.choices||[]).forEach(choice=>{const label=document.createElement('label');label.className='check course';const input=document.createElement('input');input.type='radio';input.name='assessmentChoice';input.value=choice.choice_id;input.onchange=()=>{$('#assessmentResponse').value=input.value};const span=document.createElement('span');const strong=document.createElement('strong');strong.textContent=choice.choice_id;const content=document.createElement('span');renderRichText(content,choice.content_latex);span.appendChild(strong);span.appendChild(document.createTextNode(' '));span.appendChild(content);label.appendChild(input);label.appendChild(span);choicesEl.appendChild(label)});$('#assessmentResponse').value='';$('#assessmentResponseResult').textContent='';$('#assessmentRatingResult').textContent='';
   setAnswerControls('ready');
 }
 function renderAssessmentRetry(out){
@@ -630,24 +846,22 @@ function renderAssessmentRetry(out){
   $('#assessmentQuestionProgress').textContent=`Question ${out.question_number} of ${out.question_limit} · knowledge point: ${out.question.concept_ids.join(', ')} · Next: attempt ${next} of ${max}${next===max?' (final attempt)':''}`;
   $('#assessmentResponseResult').textContent=out.retry_prompt;$('#assessmentResponse').value='';
   document.querySelectorAll('[name="assessmentChoice"]').forEach(input=>input.checked=false);
-  $('#assessmentAttemptSources').textContent='';addSources($('#assessmentAttemptSources'),out.evaluation?.grounding_refs||[]);
   setAnswerControls('ready');
 }
 function renderAssessmentRetryLimit(out){
   renderStudentCourseProgress(out.course_progress);
   renderAssessmentQuestion(out.question,out.question_number,out.question_limit);
   $('#assessmentResponseResult').textContent=`Previous question recorded (${gradePoints(out.evaluation.correctness_score)}%). Now on question ${out.question_number} of ${out.question_limit}. ${out.final_feedback}`;
-  addSources($('#assessmentAttemptSources'),out.evaluation.grounding_refs||[]);
-  speakForTavus(`${out.final_feedback} Next question: ${assessmentQuestionSpeech(out.question)}`);
+  speakForTavus(`${out.final_feedback} ${assessmentQuestionSpeech(out.question,out.question_number,out.question_limit)}`);
 }
-function renderAssessmentEvaluation(evaluation){$('#assessmentStartPanel').classList.add('hidden');$('#assessmentQuestionPanel').classList.add('hidden');$('#assessmentEvaluationPanel').classList.remove('hidden');$('#assessmentResponseForm').classList.add('hidden');$('#assessmentRatingSection').classList.remove('hidden');$('#assessmentCourseConclusion').textContent='';$('#assessmentScore').innerHTML=`<p><strong>Score: ${Math.round((evaluation.correctness_score??0)*100)}%</strong></p>`;renderRichText($('#assessmentFeedback'),evaluation.feedback_latex);$('#assessmentDimensions').innerHTML=(evaluation.dimension_results||[]).map(item=>`<div class="course"><strong>${esc(item.dimension)}: ${Math.round((item.earned??0)*100)}%</strong><span class="muted">${esc(item.explanation)}</span></div>`).join('');$('#assessmentSources').textContent='';addSources($('#assessmentSources'),evaluation.grounding_refs||[])}
+function renderAssessmentEvaluation(evaluation){$('#assessmentStartPanel').classList.add('hidden');$('#assessmentQuestionPanel').classList.add('hidden');$('#assessmentEvaluationPanel').classList.remove('hidden');$('#assessmentResponseForm').classList.add('hidden');$('#assessmentRatingSection').classList.remove('hidden');$('#assessmentCourseConclusion').textContent='';$('#assessmentScore').innerHTML=`<p><strong>Score: ${Math.round((evaluation.correctness_score??0)*100)}%</strong></p>`;renderRichText($('#assessmentFeedback'),evaluation.feedback_latex);$('#assessmentDimensions').innerHTML=(evaluation.dimension_results||[]).map(item=>`<div class="course"><strong>${esc(item.dimension)}: ${Math.round((item.earned??0)*100)}%</strong><span class="muted">${esc(item.explanation)}</span></div>`).join('');}
 function renderAssessmentConclusion(summary,progress){
   const r=progress?.quiz_report;
   const topicScoped=state.selectedConceptIds!==null;
   $('#assessmentQuestionPanel').classList.add('hidden');$('#assessmentEvaluationPanel').classList.remove('hidden');
   $('#assessmentResponseForm').classList.add('hidden');$('#assessmentRatingSection').classList.add('hidden');
   $('#assessmentStartPanel').classList.toggle('hidden',!!r?.completed&&!topicScoped);
-  $('#assessmentDimensions').textContent='';$('#assessmentSources').textContent='';
+  $('#assessmentDimensions').textContent='';
   if(r){
     applyQuizProgress(progress);
     if(topicScoped){
@@ -676,7 +890,7 @@ function renderAssessmentConclusion(summary,progress){
 function presentQuizConclusion(out){
   renderAssessmentConclusion(out.summary,out.course_progress);
   const r=out.course_progress.quiz_report;
-  if(out.final_feedback){renderRichText($('#assessmentDimensions'),out.final_feedback);addSources($('#assessmentSources'),out.evaluation.grounding_refs||[])}
+  if(out.final_feedback){renderRichText($('#assessmentDimensions'),out.final_feedback);}
   speakForTavus([out.final_feedback,r.completed?`Quiz complete. Your final score is ${gradePoints(r.overall_score)} out of 100.`:`Progress saved: ${r.scored_question_count} of ${r.question_limit} questions scored.`].filter(Boolean).join(' '));
 }
 $('#nextQuizStudent').onclick=()=>{
@@ -823,7 +1037,7 @@ $('#checkAssessmentAnswer').onclick=async()=>{
     if(pendingAnswer===request)showUnconfirmedAnswer(`Could not read saved progress: ${error.message}. Your answer was not resubmitted.`);
   }
 };
-document.querySelectorAll('.assessment-rating').forEach(button=>button.onclick=async()=>{const id=state.assessmentId;if(!id)return;document.querySelectorAll('.assessment-rating').forEach(item=>item.disabled=true);try{const out=await api(`/api/assessments/${id}/ratings`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({rating:button.dataset.rating})});if(id!==state.assessmentId)return;if(out.assessment_complete){presentQuizConclusion(out)}else{renderStudentCourseProgress(out.course_progress);renderAssessmentQuestion(out.question,out.question_number,out.question_limit);speakForTavus(assessmentQuestionSpeech(out.question))}await Promise.all([loadActivity(),loadAssessmentCohort(state.assessmentCourseId)])}catch(err){if(id===state.assessmentId)$('#assessmentRatingResult').innerHTML=message(err.message,'error')}finally{document.querySelectorAll('.assessment-rating').forEach(item=>item.disabled=false)}});
+document.querySelectorAll('.assessment-rating').forEach(button=>button.onclick=async()=>{const id=state.assessmentId;if(!id)return;document.querySelectorAll('.assessment-rating').forEach(item=>item.disabled=true);try{const out=await api(`/api/assessments/${id}/ratings`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({rating:button.dataset.rating})});if(id!==state.assessmentId)return;if(out.assessment_complete){presentQuizConclusion(out)}else{renderStudentCourseProgress(out.course_progress);renderAssessmentQuestion(out.question,out.question_number,out.question_limit);speakForTavus(assessmentQuestionSpeech(out.question,out.question_number,out.question_limit))}await Promise.all([loadActivity(),loadAssessmentCohort(state.assessmentCourseId)])}catch(err){if(id===state.assessmentId)$('#assessmentRatingResult').innerHTML=message(err.message,'error')}finally{document.querySelectorAll('.assessment-rating').forEach(item=>item.disabled=false)}});
 $('#endAssessmentButton').onclick=async()=>{const id=state.assessmentId;if(!id)return;try{const summary=await api(`/api/assessments/${id}/end`,{method:'POST'});const progress=await api(`/api/assessments/${id}/course-progress`);if(id!==state.assessmentId)return;renderAssessmentConclusion(summary,progress);await loadActivity()}catch(err){if(id===state.assessmentId)$('#assessmentResponseResult').innerHTML=message(err.message,'error')}};
 $('#refreshAssessmentCohort').onclick=()=>loadAssessmentCohort();
 setInterval(()=>{if(!document.hidden&&$('#assessment').classList.contains('active')&&state.assessmentCourseId)void loadAssessmentCohort(state.assessmentCourseId)},15000);
@@ -885,18 +1099,28 @@ window.digitalProfessorTavus = {
     if (mode === 'tutoring') bubble(text, 'student');
     else if (pendingAnswer) return;
     else if (!$('#assessmentResponseForm').classList.contains('hidden')) {
+      if (!pendingAnswer) setAnswerControls('ready');
       $('#assessmentResponse').value = text;
+      $('#assessmentResponse').dispatchEvent(new Event('input',{bubbles:true}));
       $('#assessmentResponseResult').textContent = 'Tavus transcribed your answer; Digital Professor is evaluating it.';
     } else {
       $('#assessmentRatingResult').textContent = `Tavus transcribed: ${text}`;
     }
   },
-  refreshTutoringSession: async () => {
+  refreshTutoringSession: async (delay=0) => {
     if (!state.sessionId) return;
-    const saved = await api(`/api/sessions/${state.sessionId}`);
-    $('#chatMessages').innerHTML = '';
-    saved.transcript.forEach(item => bubble(item.content, item.role === 'student' ? 'student' : 'assistant', item.sources || []));
-    await loadActivity();
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    try {
+      const saved = await api(`/api/sessions/${state.sessionId}`, {cache: 'no-store'});
+      const fingerprint = JSON.stringify(saved.transcript || []);
+      if (window.__tutoringTranscriptFingerprint === fingerprint) return;
+      window.__tutoringTranscriptFingerprint = fingerprint;
+      $('#chatMessages').innerHTML = '';
+      (saved.transcript || []).forEach(item => bubble(item.content, item.role === 'student' ? 'student' : 'assistant'));
+      await loadActivity();
+    } catch (error) {
+      console.warn('Could not refresh the shared tutoring transcript:', error);
+    }
   },
   refreshAssessment: async () => {
     const id=state.assessmentId,revision=answerRevision;

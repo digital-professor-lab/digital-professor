@@ -47,6 +47,7 @@ RATINGS = {"too_easy", "just_right", "too_hard"}
 NOTE_TYPES = frozenset({"lecture_notes"})
 MAX_QUESTIONS_PER_CONCEPT = 3
 MAX_QUESTIONS_PER_ASSESSMENT = QUIZ_QUESTION_LIMIT
+REPEAT_DEMO_QUESTION_LIMIT = 20
 MAX_ATTEMPTS_PER_QUESTION = 3
 RETRY_SCORE_THRESHOLD = 0.8
 MAX_PENDING_COVERAGE = 20
@@ -388,11 +389,27 @@ class AssessmentService:
                 "Course-wide progress is available only for adaptive course assessments.",
                 status_code=409,
             )
-        return self.student_course_progress(
+        progress = self.student_course_progress(
             state.course_id,
             state.user_id,
             source_version=state.question_bank_source_version,
         )
+        if state.repeat_demo:
+            limit = self._question_limit(state)
+            progress["question_limit_per_assessment"] = limit
+            report = progress.setdefault("quiz_report", {})
+            report["question_limit"] = limit
+            scores = [
+                item.correctness_score
+                for item in state.evaluations
+                if item.correctness_score is not None
+            ]
+            scored_count = len(scores)
+            report["scored_question_count"] = scored_count
+            if scored_count >= limit:
+                report["completed"] = True
+                report["overall_score"] = final_quiz_score(scores)
+        return progress
 
     def start_course_assessment(
         self,
@@ -549,35 +566,48 @@ class AssessmentService:
         concept_id = selected_ids[0] if selected_ids else template.get("concept_id")
         if not isinstance(concept_id, str):
             concept_id = "course.topic"
+        repeated_templates = [
+            {"prompt_latex": r"Differentiate $\sin(x^2)$.", "choices": (r"$2x\cos(x^2)$", r"$\cos(x^2)$", r"$2x\sin(x^2)$", r"$-\cos(x^2)$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $\ln(x^2)$.", "choices": (r"$\dfrac{2}{x}$", r"$\dfrac{1}{x^2}$", r"$2\ln(x)$", r"$\dfrac{x}{2}$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $\exp((\ln x)^3)$.", "choices": (r"$\dfrac{3(\ln x)^2}{x}\exp((\ln x)^3)$", r"$3(\ln x)^2\exp((\ln x)^3)$", r"$\dfrac{1}{x}\exp((\ln x)^2)$", r"$\exp((\ln x)^3)$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $x^2\ln x$.", "choices": (r"$2x\ln x + x$", r"$x^2 + \ln x$", r"$2x\ln x$", r"$x\ln(x^2)$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $\dfrac{\ln x}{x}$.", "choices": (r"$\dfrac{1-\ln x}{x^2}$", r"$\dfrac{1}{x^2}$", r"$\dfrac{\ln x}{x^2}$", r"$\dfrac{1+\ln x}{x}$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $\cos(3x)$.", "choices": (r"$-3\sin(3x)$", r"$3\sin(3x)$", r"$-\sin(3x)$", r"$\cos(3x)$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $\exp(2x)$.", "choices": (r"$2\exp(2x)$", r"$\exp(2x)$", r"$2x\exp(2x)$", r"$\exp(x^2)$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $(3x+1)^4$.", "choices": (r"$12(3x+1)^3$", r"$4(3x+1)^3$", r"$12(3x+1)^4$", r"$(3x+1)^3$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $\sqrt{x}$.", "choices": (r"$\dfrac{1}{2\sqrt{x}}$", r"$\dfrac{1}{\sqrt{x}}$", r"$2\sqrt{x}$", r"$\dfrac{x}{2}$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $x^3\cos x$.", "choices": (r"$3x^2\cos x-x^3\sin x$", r"$3x^2\cos x+x^3\sin x$", r"$x^3\sin x$", r"$3x^2\sin x$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $\exp(x)\sin x$.", "choices": (r"$\exp(x)(\sin x+\cos x)$", r"$\exp(x)(\sin x-\cos x)$", r"$\exp(x)\cos x$", r"$\exp(x)\sin x$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $\ln(3x)$.", "choices": (r"$\dfrac{1}{x}$", r"$\dfrac{1}{3x}$", r"$\dfrac{3}{x}$", r"$\ln(3)$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $\dfrac{1}{x^3}$.", "choices": (r"$-\dfrac{3}{x^4}$", r"$\dfrac{3}{x^4}$", r"$-\dfrac{1}{3x^2}$", r"$-\dfrac{3}{x^2}$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $\tan(x^2)$.", "choices": (r"$2x\sec^2(x^2)$", r"$\sec^2(x^2)$", r"$2x\tan(x^2)$", r"$2x\cos^2(x^2)$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $\arcsin x$.", "choices": (r"$\dfrac{1}{\sqrt{1-x^2}}$", r"$\dfrac{-1}{\sqrt{1-x^2}}$", r"$\dfrac{1}{1+x^2}$", r"$\sqrt{1-x^2}$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $x^e$.", "choices": (r"$e x^{e-1}$", r"$x^e\ln x$", r"$e x^e$", r"$\dfrac{x^e}{e}$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $(x^2+1)^5$.", "choices": (r"$10x(x^2+1)^4$", r"$5(x^2+1)^4$", r"$10x(x^2+1)^5$", r"$2x(x^2+1)^4$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $\dfrac{x^2}{x+1}$.", "choices": (r"$\dfrac{x^2+2x}{(x+1)^2}$", r"$\dfrac{x^2}{(x+1)^2}$", r"$\dfrac{2x}{(x+1)^2}$", r"$\dfrac{x^2-2x}{(x+1)^2}$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $\exp(-3x)$.", "choices": (r"$-3\exp(-3x)$", r"$3\exp(-3x)$", r"$-\exp(-3x)$", r"$\exp(-3x)$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $x\cos x$.", "choices": (r"$\cos x-x\sin x$", r"$\cos x+x\sin x$", r"$-x\sin x$", r"$\cos x-\sin x$"), "correct_choice": "A"},
+        ]
         repeated = []
-        for index in range(QUIZ_QUESTION_LIMIT):
+        for index, template_question in enumerate(repeated_templates, start=1):
             choice_ids = ("A", "B", "C", "D")
-            choices = (
-                r"$2x\cos(x^2)$",
-                r"$\cos(x^2)$",
-                r"$2x\sin(x^2)$",
-                r"$-\cos(x^2)$",
-            )
             repeated.append({
                 **template,
                 "concept_id": concept_id,
-                "question_id": f"local-chain-rule-mc-{index + 1:02d}-{uuid4().hex[:8]}",
+                "question_id": f"local-calculus-mc-{index:02d}-{uuid4().hex[:8]}",
                 "objective_ids": tuple(template.get("objective_ids", ())),
                 "question_type": "multiple_choice",
                 "difficulty_level": starting_difficulty,
-                "prompt_latex": r"Differentiate $\sin(x^2)$.",
+                "prompt_latex": template_question["prompt_latex"],
                 "choices": tuple(
                     {"choice_id": choice_id, "content_latex": value}
-                    for choice_id, value in zip(choice_ids, choices)
+                    for choice_id, value in zip(choice_ids, template_question["choices"])
                 ),
-                "answer_key": {"correct_choice_ids": ["A"]},
+                "answer_key": {"correct_choice_ids": [template_question["correct_choice"]]},
                 "repeat_demo": True,
                 "multiple_choice_demo": True,
             })
-        state.question_queue = [
-            self._question_from_bank(item, state)
-            for item in repeated
-        ]
+        state.question_queue = [self._question_from_bank(item, state) for item in repeated]
         bank_questions = []
 
         question_counts: dict[str, int] = {}
@@ -609,7 +639,7 @@ class AssessmentService:
             {
                 "course_wide": True,
                 "student_id": clean_student_id,
-                "question_limit": MAX_QUESTIONS_PER_ASSESSMENT,
+                "question_limit": self._question_limit(state),
                 "remaining_question_count": len(state.question_queue),
                 "mastered_concepts": sorted(mastered),
                 "skipped_mastered_question_count": len(state.skipped_question_ids),
@@ -782,7 +812,7 @@ class AssessmentService:
         evidence = self._evidence_pipeline.build_student_evidence(submission, request)
         response_time_ms, timing_quality = _elapsed(question.presented_at, self._clock())
         evaluation = self._evaluate(state, question, evidence, response_time_ms, timing_quality)
-        repeat_demo = state.repeat_demo or "sin(x^2)" in question.prompt_latex
+        repeat_demo = state.repeat_demo
         needs_retry = (
             not repeat_demo
             and state.course_wide
@@ -847,7 +877,7 @@ class AssessmentService:
                 "max_attempts": MAX_ATTEMPTS_PER_QUESTION,
                 "question": _public_question(state.active_question),
                 "question_number": state.question_number,
-                "question_limit": MAX_QUESTIONS_PER_ASSESSMENT,
+                "question_limit": self._question_limit(state),
                 "course_progress": self.course_progress(assessment_id),
             }
 
@@ -883,7 +913,7 @@ class AssessmentService:
                 "evaluation": _evaluation_dict(evaluation),
                 "question": _public_question(next_question),
                 "question_number": state.question_number,
-                "question_limit": MAX_QUESTIONS_PER_ASSESSMENT,
+                "question_limit": self._question_limit(state),
                 "assessment_complete": next_question is None,
             })
             if next_question is None:
@@ -902,7 +932,7 @@ class AssessmentService:
         }
         if state.course_wide:
             result["question_number"] = state.question_number
-            result["question_limit"] = MAX_QUESTIONS_PER_ASSESSMENT
+            result["question_limit"] = self._question_limit(state)
             result["course_progress"] = self.course_progress(assessment_id)
         return result
 
@@ -1069,7 +1099,7 @@ class AssessmentService:
         }
         if state.course_wide:
             result["question_number"] = state.question_number
-            result["question_limit"] = QUIZ_QUESTION_LIMIT
+            result["question_limit"] = self._question_limit(state)
             result["course_progress"] = self.course_progress(assessment_id)
             if next_question is None:
                 result.update(
@@ -1081,6 +1111,40 @@ class AssessmentService:
                 )
             else:
                 result["assessment_complete"] = False
+        return result
+
+    def skip_question(self, assessment_id: str) -> dict[str, Any]:
+        """Move to the next question without scoring or rating the skipped question."""
+        state = self._state(assessment_id)
+        if state.status not in {"active", "awaiting_rating"}:
+            raise AssessmentError("no_active_question", "There is no question to skip.", status_code=409)
+        question = state.active_question
+        if question is None:
+            raise AssessmentError("no_active_question", "There is no active assessment question.", status_code=409)
+
+        state.completed_questions.append(replace(question, status="closed"))
+        state.active_question = None
+        state.active_retry_prompt = None
+        state.active_attempt_count = 0
+        state.status = "ready"
+        self._event(state, "assessment_question_skipped", {
+            "question_id": question.assessment_question_id,
+            "question_number": state.question_number,
+        })
+
+        next_question = self._next_course_question(state)
+        result: dict[str, Any] = {
+            "assessment_session_id": assessment_id,
+            "status": state.status,
+            "assessment_complete": next_question is None,
+            "question": _public_question(next_question),
+            "question_number": state.question_number,
+            "question_limit": self._question_limit(state),
+            "skipped_question": True,
+            "course_progress": self.course_progress(assessment_id),
+        }
+        if next_question is None:
+            result["summary"] = self.end(assessment_id)
         return result
 
     def snapshot(
@@ -1100,7 +1164,7 @@ class AssessmentService:
             "target_concept": state.target_concept,
             "completed_question_count": len(state.completed_questions),
             "question_number": state.question_number,
-            "question_limit": MAX_QUESTIONS_PER_ASSESSMENT if state.course_wide else None,
+            "question_limit": self._question_limit(state) if state.course_wide else None,
             "course_wide": state.course_wide,
             "question": _public_question(active) if active else None,
             "retry_required": state.active_retry_prompt is not None,
@@ -1417,7 +1481,7 @@ class AssessmentService:
         if state.repeat_demo:
             state.active_attempt_count = 0
             state.active_retry_prompt = None
-            if not state.question_queue or state.question_number >= QUIZ_QUESTION_LIMIT:
+            if not state.question_queue or state.question_number >= self._question_limit(state):
                 state.status = "complete"
                 return None
             template = state.question_queue.pop(0)
@@ -1446,10 +1510,7 @@ class AssessmentService:
                 state.status = "complete"
                 return None
             state.mastered_concepts.update(cid for cid, p in student_progress.items() if is_provisionally_mastered(p["scores"]))
-            repeat_demo = state.repeat_demo or (
-                bool(state.question_queue)
-                and all("sin(x^2)" in q.prompt_latex for q in state.question_queue)
-            )
+            repeat_demo = state.repeat_demo
             excluded = (
                 set()
                 if repeat_demo
@@ -1505,7 +1566,7 @@ class AssessmentService:
                 {
                     "question": _public_question(state.active_question),
                     "question_number": state.question_number,
-                    "question_limit": MAX_QUESTIONS_PER_ASSESSMENT,
+                    "question_limit": self._question_limit(state),
                 },
             )
             return state.active_question
@@ -1900,6 +1961,11 @@ class AssessmentService:
         self._event(state, "assessment_engine_handoff", result)
         return result
 
+    def _question_limit(self, state: AssessmentSessionState) -> int:
+        if state.repeat_demo:
+            return REPEAT_DEMO_QUESTION_LIMIT
+        return MAX_QUESTIONS_PER_ASSESSMENT
+
     def _state(self, assessment_id: str) -> AssessmentSessionState:
         state = self.sessions.get(assessment_id)
         if state is None:
@@ -1943,7 +2009,7 @@ class AssessmentService:
             "course_context_version": state.course_context_version,
             "retrieval_snapshot_id": state.retrieval_snapshot_id,
             "question_count_goal": (
-                MAX_QUESTIONS_PER_ASSESSMENT if state.course_wide else None
+                self._question_limit(state) if state.course_wide else None
             ),
             "paused_reason": None,
         }

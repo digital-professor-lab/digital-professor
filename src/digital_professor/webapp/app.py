@@ -51,6 +51,7 @@ from digital_professor.providers import (
     provider_catalog,
 )
 from digital_professor.runtime import DemoApplication
+from digital_professor.speech import to_spoken_text
 from digital_professor.interaction import OpenAIHandwritingRecognizer
 from digital_professor.tavus_context import (
     TavusContextError,
@@ -208,29 +209,22 @@ def _quiz_conclusion_speech(result: dict[str, Any]) -> str:
 
 
 def _tavus_speech_text(text: str) -> str:
-    """Convert LaTeX-heavy text into natural words before sending it to Tavus."""
-    text = str(text or "")
-    text = text.replace("\\dfrac", "\\frac")
-    text = re.sub(r"\\(?:dfrac|frac)\s*\{d\}\s*\{dx\}", "derivative with respect to x", text)
-    text = re.sub(r"\\sin\b", "sine", text)
-    text = re.sub(r"\\cos\b", "cosine", text)
-    text = re.sub(r"\\tan\b", "tangent", text)
-    text = re.sub(r"\bx\s*\^\s*\{?2\}?", "x squared", text)
-    text = text.replace("\\left", "").replace("\\right", "")
-    text = text.replace("\\cdot", " times ")
-    text = text.replace("\\,", " ")
-    text = re.sub(r"\$\$?|\$", " ", text)
-    text = re.sub(r"\\(?:begin|end)\{[^}]+\}", " ", text)
-    text = re.sub(r"[{}]", "", text)
-    text = re.sub(r"\\", " ", text)
-    return re.sub(r"\s+", " ", text).strip()
+    return to_spoken_text(text)
 
 
-def _assessment_question_speech(question: dict[str, Any]) -> str:
+def _assessment_question_speech(
+    question: dict[str, Any],
+    *,
+    question_number: int | None = None,
+    question_limit: int | None = None,
+) -> str:
     prompt = question.get("prompt_latex")
     if not isinstance(prompt, str) or not prompt.strip():
         raise RuntimeError("Assessment returned no question prompt to present.")
-    parts = [f"Next question: {_tavus_speech_text(prompt)}"]
+    prefix = "Next question:"
+    if isinstance(question_number, int) and question_number > 0 and isinstance(question_limit, int) and question_limit > 0:
+        prefix = f"Question {question_number} of {question_limit}:"
+    parts = [f"{prefix} {_tavus_speech_text(prompt)}"]
     for choice in question.get("choices", []):
         if not isinstance(choice, dict):
             continue
@@ -239,6 +233,17 @@ def _assessment_question_speech(question: dict[str, Any]) -> str:
         if isinstance(choice_id, str) and isinstance(content, str):
             parts.append(f"{choice_id}: {_tavus_speech_text(content)}")
     return " ".join(parts)
+
+
+def _assessment_skip_from_transcript(text: str) -> bool:
+    normalized = " ".join(re.findall(r"[a-zA-Z\u4e00-\u9fff]+", text.lower())).strip()
+    phrases = (
+        "换题", "换下一题", "下一题", "跳过", "跳过这题", "换一道题",
+        "next question", "next problem", "skip question", "skip this question",
+        "change question", "another question", "show another question",
+    )
+    compact = re.sub(r"\s+", "", normalized)
+    return any(re.sub(r"\s+", "", phrase) in compact for phrase in phrases)
 
 
 def _assessment_rating_from_transcript(text: str) -> str | None:
@@ -435,7 +440,7 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
                 f"{context_token} "
                 "DP_SESSION_CONTEXT_END"
             ),
-            "custom_greeting": initial_speech,
+            "custom_greeting": _tavus_speech_text(initial_speech) if initial_speech is not None else None,
             "expires_at": expires_at,
         }
 
@@ -486,52 +491,71 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
                     assessment_state = app.state.assessment.sessions.get(assessment_id)
                     if assessment_state is None:
                         raise HTTPException(status_code=404, detail="Assessment session not found.")
-                    if assessment_state.status == "active":
-                        result = app.state.assessment.submit_response(assessment_id, request.text)
-                        if result.get("assessment_complete"):
-                            speech = _quiz_conclusion_speech(result)
-                            if result.get("final_feedback"):
-                                speech = f"{result['final_feedback']} {speech}"
-                            response = {"text": speech}
-                        elif result.get("retry_required"):
-                            retry_prompt = result.get("retry_prompt")
-                            if not isinstance(retry_prompt, str) or not retry_prompt.strip():
-                                raise RuntimeError("Assessment returned no retry guidance to present.")
-                            response = {"text": retry_prompt}
-                        elif result.get("retry_limit_reached"):
-                            final_feedback = result.get("final_feedback")
-                            if not isinstance(final_feedback, str) or not final_feedback.strip():
-                                raise RuntimeError("Assessment returned no final feedback to present.")
-                            response = {"text": f"{final_feedback} {_assessment_question_speech(result['question'])}"}
-                        else:
-                            feedback = result["evaluation"].get("feedback_latex")
-                            if not isinstance(feedback, str) or not feedback.strip():
-                                raise RuntimeError("Assessment returned no feedback to present.")
-                            response = {
-                                "text": (
-                                    f"{feedback} "
-                                    "How did this question feel? Say too easy, just right, or too hard."
-                                )
-                            }
-                    elif assessment_state.status == "awaiting_rating":
-                        rating = _assessment_rating_from_transcript(request.text)
-                        if rating is None:
-                            response = {
-                                "text": (
-                                    "Please say too easy, just right, or too hard, "
-                                    "or choose a rating in the assessment panel."
-                                )
-                            }
-                        else:
-                            result = app.state.assessment.rate_and_continue(
-                                assessment_id, rating=rating
-                            )
+                    if assessment_state.status in {"active", "awaiting_rating"}:
+                        if _assessment_skip_from_transcript(request.text):
+                            result = app.state.assessment.skip_question(assessment_id)
                             if result.get("assessment_complete"):
                                 response = {"text": _quiz_conclusion_speech(result)}
                             else:
                                 response = {
-                                    "text": _assessment_question_speech(result["question"])
+                                    "text": _assessment_question_speech(
+                                        result["question"],
+                                        question_number=result.get("question_number"),
+                                        question_limit=result.get("question_limit"),
+                                    )
                                 }
+                        elif assessment_state.status == "active":
+                            result = app.state.assessment.submit_response(assessment_id, request.text)
+                            if result.get("assessment_complete"):
+                                speech = _quiz_conclusion_speech(result)
+                                if result.get("final_feedback"):
+                                    speech = f"{result['final_feedback']} {speech}"
+                                response = {"text": speech}
+                            elif result.get("retry_required"):
+                                retry_prompt = result.get("retry_prompt")
+                                if not isinstance(retry_prompt, str) or not retry_prompt.strip():
+                                    raise RuntimeError("Assessment returned no retry guidance to present.")
+                                response = {"text": retry_prompt}
+                            elif result.get("retry_limit_reached"):
+                                final_feedback = result.get("final_feedback")
+                                if not isinstance(final_feedback, str) or not final_feedback.strip():
+                                    raise RuntimeError("Assessment returned no final feedback to present.")
+                                response = {
+                                    "text": f"{final_feedback} {_assessment_question_speech(result['question'], question_number=result.get('question_number'), question_limit=result.get('question_limit'))}"
+                                }
+                            else:
+                                feedback = result["evaluation"].get("feedback_latex")
+                                if not isinstance(feedback, str) or not feedback.strip():
+                                    raise RuntimeError("Assessment returned no feedback to present.")
+                                response = {
+                                    "text": (
+                                        f"{feedback} "
+                                        "How did this question feel? Say too easy, just right, or too hard."
+                                    )
+                                }
+                        else:
+                            rating = _assessment_rating_from_transcript(request.text)
+                            if rating is None:
+                                response = {
+                                    "text": (
+                                        "Please say too easy, just right, or too hard, "
+                                        "or choose a rating in the assessment panel."
+                                    )
+                                }
+                            else:
+                                result = app.state.assessment.rate_and_continue(
+                                    assessment_id, rating=rating
+                                )
+                                if result.get("assessment_complete"):
+                                    response = {"text": _quiz_conclusion_speech(result)}
+                                else:
+                                    response = {
+                                        "text": _assessment_question_speech(
+                                            result["question"],
+                                            question_number=result.get("question_number"),
+                                            question_limit=result.get("question_limit"),
+                                        )
+                                    }
                     else:
                         raise HTTPException(
                             status_code=409,
@@ -909,7 +933,11 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
     def start_course_assessment(
         course_id: str, request: CourseAssessmentStartRequest
     ) -> dict[str, Any]:
-        history = _tutoring_history(app.state.runtime, request.tutoring_session_id)
+        history = {
+            "summary_ref": None,
+            "prerequisite_gap_active": None,
+            "recent_help_level": None,
+        }
         try:
             return app.state.assessment.start_course_assessment(
                 course_id=course_id,
@@ -1002,7 +1030,11 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
 
     @app.post("/api/assessments")
     def start_assessment(request: AssessmentStartRequest) -> dict[str, Any]:
-        history = _tutoring_history(app.state.runtime, request.tutoring_session_id)
+        history = {
+            "summary_ref": None,
+            "prerequisite_gap_active": None,
+            "recent_help_level": None,
+        }
         try:
             return app.state.assessment.start(
                 course_id=request.course_id,

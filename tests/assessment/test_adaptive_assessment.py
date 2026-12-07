@@ -415,6 +415,42 @@ def test_invalid_provider_output_is_visible_and_never_uses_template_questions(
     assert retried["status"] == "ready"
 
 
+def test_coursewide_repeat_demo_uses_twenty_calculation_questions(tmp_path: Path) -> None:
+    service, workspace, _, _ = _service(tmp_path, concept_count=8)
+    service.prepare_question_bank(workspace.course_id)
+
+    started = service.start_course_assessment(
+        course_id=workspace.course_id,
+        student_id="student-repeat-demo",
+    )
+    assert started["question_limit"] == 20
+
+    assessment_id = started["assessment_session_id"]
+    prompts = [started["question"]["prompt_latex"]]
+    finished = None
+    for _ in range(20):
+        graded = service.submit_response(assessment_id, "A")
+        assert graded["status"] == "awaiting_rating"
+        finished = service.rate_and_continue(assessment_id, rating="just_right")
+        if finished.get("assessment_complete"):
+            break
+        assert finished["question_limit"] == 20
+        prompts.append(finished["question"]["prompt_latex"])
+
+    assert finished is not None and finished["assessment_complete"] is True
+    assert service.sessions[assessment_id].question_number == 20
+
+    assert prompts[:5] == [
+        r"Differentiate $\sin(x^2)$.",
+        r"Differentiate $\ln(x^2)$.",
+        r"Differentiate $\exp((\ln x)^3)$.",
+        r"Differentiate $x^2\ln x$.",
+        r"Differentiate $\dfrac{\ln x}{x}$.",
+    ]
+    assert len(prompts) == 20
+    assert len(set(prompts)) == 20
+
+
 def test_coursewide_assessment_stops_at_twenty_questions(tmp_path: Path) -> None:
     service, workspace, _, _ = _service(tmp_path, concept_count=8)
     assert service.prepare_question_bank(workspace.course_id)["question_count"] == 24
