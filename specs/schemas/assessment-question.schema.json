@@ -25,6 +25,7 @@
     "difficulty_level": {"type": "integer", "minimum": 1, "maximum": 5},
     "question_type": {"enum": ["multiple_choice", "true_false", "open_ended"]},
     "prompt_latex": {"type": "string", "minLength": 1, "maxLength": 10000},
+    "figure": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/QuestionFigure"}]},
     "choices": {
       "type": "array",
       "uniqueItems": true,
@@ -126,6 +127,62 @@
     }
   ],
   "$defs": {
+    "QuestionFigure": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "line",
+            "scatter"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "x_label": {
+          "maxLength": 60,
+          "minLength": 1,
+          "title": "X Label",
+          "type": "string"
+        },
+        "y_label": {
+          "maxLength": 60,
+          "minLength": 1,
+          "title": "Y Label",
+          "type": "string"
+        },
+        "points": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "maximum": 1000000000.0,
+                "minimum": -1000000000.0,
+                "type": "number"
+              },
+              {
+                "maximum": 1000000000.0,
+                "minimum": -1000000000.0,
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "maxItems": 32,
+          "minItems": 2,
+          "title": "Points",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "x_label",
+        "y_label",
+        "points"
+      ],
+      "title": "QuestionFigure",
+      "type": "object"
+    },
     "NoteGroundingRef": {
       "type": "object",
       "additionalProperties": false,

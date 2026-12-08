@@ -131,6 +131,7 @@ class LocalRubricGrader(LocalSemanticModel):
             {"role": "assistant", "content": '{"1":{"quote":"average will not become zero","meaning":"Denies mean centering","mark":"wrong"},"2":{"quote":"","meaning":"No claim about spread","mark":"missing"}}'},
             {"role": "user", "content": f"Cited material: {sources}\nCourse terminology: {concept_scope}\n"
              f"Instructor reference: {question.answer_key['expected_answer_latex']}\nQuestion: {question.prompt_latex}\n"
+             f"Displayed figure: {question.figure or 'none'}\n"
              f"Checklist:\n{checklist}\nLearner: {answer}"},
         ]
         marks = self._request(messages, object_schema(dict.fromkeys(criteria, mark)), constrained=False)

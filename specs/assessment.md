@@ -50,6 +50,12 @@ The module is built on the existing tutoring loop. It reuses:
 - Up to three attempts per course-wide question, with answer-revealing feedback
   only after the final unsuccessful attempt.
 - Non-binary response evaluation with dimension-level feedback.
+- A scored question may ask the student to interpret an inline line or scatter
+  plot. The app computes the figure from an equation, coordinate list, or
+  numeric table in the retrieved notes. The question generator selects the
+  computed figure by source key. Its relationship must be supported by an exact excerpt from a cited
+  lecture-note passage. The student sees the axes and points with the prompt,
+  and the grader uses the same figure throughout attempts.
 - Lecture-note-first grounding; textbooks are supplemental, while syllabus
   administration details are excluded from question evidence.
 - One quiz per pseudonymous student, course and frozen bank version. Its
@@ -66,7 +72,7 @@ The module is built on the existing tutoring loop. It reuses:
 ### Deferred work
 
 - Executing or grading student code.
-- Plot, graph, and engineering-diagram interpretation.
+- Scored interpretation of arbitrary uploaded images and engineering diagrams.
 - Formal mathematical verification. The local semantic rubric evaluator and
   the legacy lexical demo evaluator MUST both be described as provisional.
 - Repeated attempts beyond the frozen three-question bank per knowledge point.
@@ -443,6 +449,7 @@ at most one level.
 | `assessment_question_id`, `assessment_session_id`, `question_id`, `attempt_id` | Shared | Stable links. |
 | `concept_ids`, `objective_ids`, `difficulty_level`, `question_type` | Shared | Target and presentation metadata. |
 | `prompt_latex`, `choices` | Student-safe | Delivered question content. |
+| `figure` | Student-safe, optional | Line or scatter plot with axis labels and numeric points, frozen with the question. |
 | `answer_key`, `rubric`, `distractor_rationales` | Restricted | Frozen evaluation material; MUST NOT reach student UI before submission. |
 | `grounding_passage_ids`, `content_versions` | Shared/restricted view | Exact lecture-note/textbook support. Student-facing links MAY appear after evaluation. |
 | `expected_time_ms` | Restricted/diagnostic | Optional adaptation reference, never a correctness threshold. |

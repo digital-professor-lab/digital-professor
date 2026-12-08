@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import hmac
 import html
+import json
 import logging
 import os
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_EXCEPTION
@@ -19,9 +20,14 @@ from typing import Any, Literal
 
 _log = logging.getLogger(__name__)
 
+from openai import AuthenticationError, PermissionDeniedError
 from dotenv import load_dotenv
 from fastapi import BackgroundTasks, FastAPI, File, Header, HTTPException, Response, UploadFile
 from fastapi.responses import HTMLResponse
+from fastapi import Request
+from uuid import UUID
+import qrcode
+from qrcode.image.svg import SvgPathImage
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -31,7 +37,6 @@ from digital_professor.assessment.question_bank import course_source_version
 from digital_professor.assessment.semantic import LocalRubricGrader, ProviderRubricGrader
 from digital_professor.assessment.store import SQLiteAssessmentStore
 from digital_professor.course_context.generator import (
-    CourseContextGenerationError,
     CourseContextGenerator,
     validate_and_flag,
 )
@@ -51,6 +56,7 @@ from digital_professor.providers import (
     provider_catalog,
 )
 from digital_professor.runtime import DemoApplication
+from digital_professor.webapp.plots import router as plot_router
 from digital_professor.speech import to_spoken_text
 from digital_professor.interaction import OpenAIHandwritingRecognizer
 from digital_professor.tavus_context import (
@@ -130,6 +136,8 @@ class QuizStudentRequest(BaseModel):
 
 
 class CourseAssessmentStartRequest(QuizStudentRequest):
+    activity_id: str | None = None
+    repeat_demo: bool = False
     starting_difficulty: int = Field(default=2, ge=1, le=5)
     tutoring_session_id: str | None = None
     diagnostic_logging: bool = False
@@ -159,6 +167,11 @@ class TavusInternalTurnRequest(BaseModel):
     context_token: str = Field(min_length=1, max_length=2048)
     text: str = Field(min_length=1, max_length=10_000)
     idempotency_key: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+class TavusSilenceReport(BaseModel):
+    context_token: str = Field(min_length=1, max_length=2048)
+    deployment_id: UUID
 
 
 def _configured_provider(
@@ -270,6 +283,7 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
             await asyncio.to_thread(assessment.close)
 
     app = FastAPI(title="Digital Professor integrated demo", version="0.2.0", lifespan=lifespan)
+    app.include_router(plot_router)
     app.mount(
         "/static",
         StaticFiles(directory=Path(__file__).with_name("static")),
@@ -304,6 +318,48 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
         if os.getenv("DP_ASSESSMENT_SEMANTIC_GRADING") == "1" and question_generation_provider else None,
     )
     app.state.assessment = assessment
+
+    def get_activity(activity_id: str) -> dict:
+        activity = app.state.assessment_store.activity(activity_id)
+        if activity is None:
+            raise HTTPException(404, "Class activity not found.")
+        return activity
+
+    @app.post("/api/courses/{course_id}/class-activities")
+    def create_class_activity(course_id: str):
+        course = app.state.runtime.courses.get(course_id)
+        if course is None:
+            raise HTTPException(404, "Course not found.")
+        if assessment.question_bank_status(course_id)["status"] not in {"ready", "ready_with_gaps"}:
+            raise HTTPException(409, "Prepare the course question bank before opening a class activity.")
+        return {"id": app.state.assessment_store.create_activity(course_id, course_source_version(course))}
+
+    @app.post("/api/class-activities/{activity_id}/join")
+    def join_class_activity(activity_id: str, browser_id: UUID):
+        activity = get_activity(activity_id)
+        course = app.state.runtime.courses.get(activity["course_id"])
+        if course is None or course_source_version(course) != activity["version"]:
+            raise HTTPException(409, "The course materials changed. Ask for a new activity link.")
+        student = app.state.assessment_store.join_activity(activity_id, str(browser_id))
+        return {"course_id": activity["course_id"], "student_id": student}
+
+    @app.get("/api/class-activities/{activity_id}/qr")
+    def activity_qr(activity_id: str, request: Request):
+        get_activity(activity_id)
+        target = f"{request.base_url}?class={activity_id}"
+        image = qrcode.make(target, image_factory=SvgPathImage)
+        return Response(image.to_string(), media_type="image/svg+xml")
+
+    @app.get("/api/class-activities/{activity_id}/results")
+    def class_results(activity_id: str):
+        activity = get_activity(activity_id)
+        results = app.state.assessment_store.activity_results(activity_id)
+        course = app.state.runtime.courses.get(activity["course_id"])
+        names = {concept.get("id"): concept.get("name") for concept in
+                 ((course.course_context or {}).get("Concept") or []) if isinstance(concept, dict)} if course else {}
+        for topic in results["topics"]:
+            topic["name"] = names.get(topic["concept_id"]) or topic["concept_id"]
+        return results
     app.state.ingestion = DocumentIngestionService()
     app.state.cc_generator = _configured_cc_generator(provider_config)
     app.state.handwriting_recognizer = None
@@ -379,10 +435,23 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
     @app.get("/api/tavus/config")
     def tavus_config() -> dict[str, Any]:
         deployment_id = os.getenv("TAVUS_DEPLOYMENT_ID", "").strip()
-        return {
+        config = {
             "enabled": bool(deployment_id),
             "deployment_id": deployment_id or None,
         }
+        raw = os.getenv("DP_TAVUS_AVATARS", "").strip()
+        if raw and deployment_id:
+            try:
+                options = json.loads(raw)
+                if not isinstance(options, dict):
+                    raise ValueError
+                config["avatars"] = [
+                    {"name": name, "deployment_id": str(UUID(value))}
+                    for name, value in options.items() if name.strip() and isinstance(value, str)
+                ]
+            except (ValueError, TypeError):
+                _log.warning("Invalid DP_TAVUS_AVATARS configuration. Using the default deployment.")
+        return config
 
     @app.post("/api/tavus/context")
     def create_tavus_context(request: TavusContextRequest) -> dict[str, Any]:
@@ -441,8 +510,27 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
                 "DP_SESSION_CONTEXT_END"
             ),
             "custom_greeting": _tavus_speech_text(initial_speech) if initial_speech is not None else None,
+            "diagnostic_token": context_token,
             "expires_at": expires_at,
         }
+
+    @app.post("/api/tavus/playback-timeout", status_code=204, response_class=Response)
+    def report_playback_timeout(request: TavusSilenceReport):
+        try:
+            claims = verify_tavus_context(request.context_token, os.getenv("DP_TAVUS_CONTEXT_SECRET", ""))
+        except TavusContextError as error:
+            raise HTTPException(401, "Expired or invalid context.") from error
+        grant = app.state.tavus_contexts.get(claims["token_id"])
+        if not grant:
+            raise HTTPException(401, "Inactive voice session.")
+        if not grant.get("silence_reported"):
+            grant["silence_reported"] = True
+            _log.warning("No avatar utterance observed for 30s in %s, deployment %s", grant["mode"], request.deployment_id)
+            app.state.runtime.trace_store.write(grant["target_id"], {
+                "event": "avatar_reply_timeout", "mode": grant["mode"], "deployment_id": str(request.deployment_id),
+                "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            })
+        return Response(status_code=204)
 
     @app.post("/api/tavus/internal-turn")
     def handle_tavus_turn(
@@ -720,6 +808,7 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
                 _generate_course_context,
                 syllabus_text,
                 app.state.cc_generator,
+                app.state.provider_config,
                 app.state.runtime.provider is None,
             )
             ingest_future = pool.submit(
@@ -779,6 +868,7 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
                 _generate_course_context,
                 syllabus_text,
                 app.state.cc_generator,
+                app.state.provider_config,
                 app.state.runtime.provider is None,
             )
             ingest_future = pool.submit(app.state.ingestion.ingest_course, uploads)
@@ -933,6 +1023,15 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
     def start_course_assessment(
         course_id: str, request: CourseAssessmentStartRequest
     ) -> dict[str, Any]:
+        if request.activity_id:
+            activity = get_activity(request.activity_id)
+            course = app.state.runtime.courses.get(course_id)
+            if (course is None or activity["course_id"] != course_id
+                    or course_source_version(course) != activity["version"]
+                    or not app.state.assessment_store.is_member(request.activity_id, request.student_id)):
+                raise HTTPException(409, "Rejoin the activity using the professor's current link.")
+            if request.repeat_demo or request.concept_ids is not None:
+                raise HTTPException(422, "Class activities use the published course quiz.")
         history = {
             "summary_ref": None,
             "prerequisite_gap_active": None,
@@ -942,6 +1041,7 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
             return app.state.assessment.start_course_assessment(
                 course_id=course_id,
                 student_id=request.student_id,
+                repeat_demo=request.repeat_demo,
                 concept_ids=request.concept_ids,
                 starting_difficulty=request.starting_difficulty,
                 diagnostic_logging=request.diagnostic_logging,
@@ -1165,13 +1265,15 @@ def create_app(*, runtime: DemoApplication | None = None) -> FastAPI:
 def _generate_course_context(
     syllabus_text: str,
     generator: CourseContextGenerator | None,
+    provider_config: ProviderConfiguration,
     allow_local_fallback: bool = False,
 ) -> tuple[dict | None, str | None, dict | None]:
     """Generate, validate, and flag a CourseContext from syllabus text.
 
     Returns (cc, status, review).  Retries once on structural validation failure.
     Returns (None, 'generation_failed', None) or (None, 'validation_failed', None)
-    on unrecoverable failure so callers can store the status without crashing.
+    on generation or validation failure. Provider access errors stop publication
+    so the user can correct the configuration and retry.
     """
     if not syllabus_text.strip():
         return None, None, None
@@ -1265,7 +1367,20 @@ def _generate_course_context(
         try:
             cc = generator.generate(syllabus_text)
             generation_failed = False
-        except (CourseContextGenerationError, Exception) as exc:
+        except (AuthenticationError, PermissionDeniedError) as exc:
+            status_code = exc.status_code
+            provider = provider_config.provider
+            key_env = provider_config.api_key_env
+            _log.warning("Course Context provider %s rejected access (HTTP %s, credential variable %s).",
+                         provider, status_code, key_env)
+            reason = "rejected the API key" if status_code == 401 else "denied access to the selected model"
+            raise HTTPException(status_code=502, detail={
+                "code": "course_context_provider_access_denied",
+                "message": (f"Course Context could not be generated. {provider} {reason} (HTTP {status_code}). "
+                            f"Check {key_env} in .env and the model in Provider settings. "
+                            "Restart after editing .env, then retry course setup."),
+            }) from None
+        except Exception as exc:
             _log.warning("CourseContext generation attempt %d failed: %s", _attempt + 1, exc, exc_info=True)
             generation_failed = True
             continue

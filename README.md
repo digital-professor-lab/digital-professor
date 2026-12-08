@@ -174,7 +174,7 @@ and build retrieval**. A file placed in the wrong step (for example the
 textbook as the syllabus) is rejected at once with a message saying where it
 belongs. Chat stays unavailable until parsing,
 page/line normalization, chunking, and retrieval indexing finish. The app then
-opens Course Context review if needed, or goes directly to assessment setup.
+opens Course Context review if needed, then opens tutoring chat with the published course selected.
 
 Before publication, ingestion compares course identity signals from the
 syllabus against each notes/textbook file. A conflicting explicit course number
@@ -281,7 +281,7 @@ After publishing a course with Course Context and lecture notes/textbook
 material, open **Assessments**. The app generates and validates three questions
 per supported knowledge point when the course is published; lecture notes take
 priority and textbooks supplement them. If Course Context needs review, choose
-**Save and open Assessments**. Saving does not wait for the model: Assessments
+**Save and open tutoring chat**. To take a quiz, open **Assessments**. It
 shows progress for the approved version, including after a refresh, and enables
 **Start course assessment** when its bank is ready. Do not re-upload or save
 again to check progress. Each completed knowledge point is saved locally. If
@@ -371,6 +371,27 @@ The handwriting unit tests use a deterministic recognizer and do not require a
 paid provider. Live handwriting recognition is optional and requires a
 compatible provider/model and, when applicable, its server-side key; never
 commit a key or an `.env` file.
+
+### Run a classroom quiz
+
+Install the updated dependencies with `.venv/bin/python -m pip install -r requirements.txt`.
+On a trusted classroom network, start the app from the repository root:
+
+```sh
+PYTHONPATH=src .venv/bin/python -m uvicorn digital_professor.webapp.app:app --host 0.0.0.0 --port 8000
+```
+
+1. On the professor's computer, open the app using its Wi-Fi address, e.g. `http://192.168.1.20:8000`. The phone and computer must be able to reach each other.
+2. Publish the course, approve Course Context, and generate the assessment bank.
+3. In **Provider settings**, enable **Professor mode**. Open **Class activity**, select the course, and create a quiz activity.
+4. Students scan the QR code and press **Start course assessment**. Each browser gets a separate anonymous identity for that activity. Reopening the link in the same browser resumes saved progress. Students receive adaptive questions from the same course bank.
+5. Leave **Class activity** open to see attendance and topics ordered by lowest observed mean score. Each student contributes one average per topic. Topics appear after a scored response. The professor setting controls the view only; anyone with network access can use the demo APIs.
+
+**Plot in chat.** After course setup, enter a function (for example, `y=2x^2-1 from -2 to 2`) or coordinate pairs in the tutoring composer and select **Plot in chat** or **Plot**. You can also send a request such as “Plot the displacement table from lecture.” The app computes the points locally, draws a labeled graph in the reply, and keeps it in the conversation for follow-up questions. Functions use the interval you enter or default to −5 through 5. For a request based on notes, the tutor needs an explicit function, coordinate list, or two-column numeric table in the matched passage. To discuss a chart image, attach it and confirm the recognized observations. New scored questions can use plots the app builds from cited lecture notes. Saved quiz items retain the figure they were graded against.
+
+**Retrieval.** Publishing builds a course-local graph of concepts, prerequisites, terms, and source passages for keyword retrieval. Searches rank matching passages, favoring the active concept and then its direct prerequisites. Citations retain the original page and lines. The optional Retrieval V1 backend also indexes records by course and scope for reuse across searches.
+
+**Avatar.** Tutoring and assessment both default to `TAVUS_DEPLOYMENT_ID`. To enable additional faces, set `DP_TAVUS_AVATARS` using the example in `.env.example` and configure each deployment's PAL with the live gateway URL and credentials. If a reply is delayed, check the avatar status, the gateway terminal for `POST /chat/completions`, and the main server for `POST /api/tavus/internal-turn`.
 
 ## Contributing
 

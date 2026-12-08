@@ -63,6 +63,10 @@ def test_tavus_context_endpoint_binds_an_existing_tutoring_session(monkeypatch) 
     assert body["custom_greeting"] == "Start by identifying the outer function."
     assert "session-test" not in token
     assert app.state.tavus_contexts[claims["token_id"]]["target_id"] == "session-test"
+    report = {"context_token": body["diagnostic_token"], "deployment_id": "05726aba-df97-4fe4-96eb-bbf14a534c76"}
+    assert TestClient(app).post("/api/tavus/playback-timeout", json=report).status_code == 204
+    assert any(row["event"] == "avatar_reply_timeout" for row in runtime.trace_store.read_session("session-test"))
+    assert TestClient(app).post("/api/tavus/playback-timeout", json={**report, "context_token":"invalid"}).status_code == 401
 
 
 def test_internal_tavus_turn_requires_auth_and_reuses_tutoring_runtime(monkeypatch) -> None:

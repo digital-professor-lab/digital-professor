@@ -254,6 +254,7 @@ team decision; the demo is for development with test data.
 | Tavus avatar is missing or unavailable | Check that `TAVUS_DEPLOYMENT_ID` is set, the deployment is active, and its allowed origins include the address in the browser. Confirm that the PAL's Custom LLM base URL points to the live ngrok HTTPS origin. |
 | Replies are fixed sentences such as "How would you start this one?" every time | No key, or the key is in the wrong variable. Check `.env`, then restart. |
 | "No key found in OPENROUTER_API_KEY" | The key line is empty or has quotes or spaces. |
+| Course Context reports OpenRouter rejected the key (HTTP 401) | Set `OPENROUTER_API_KEY` in the root `.env` and remove any stale `DIGITAL_PROFESSOR_API_KEY_ENV=OPENAI_API_KEY` override. Restart the backend, then retry course setup. |
 | The provider test fails | Wrong model name for that service, or the key has no credit. |
 | `/api/status` says the course uses the keyword index | Retrieval V1 is not installed; see section 5. |
 | Building a course takes minutes | The first build embeds the whole book. Later builds of the same file reuse saved embeddings. |

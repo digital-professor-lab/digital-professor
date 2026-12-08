@@ -67,7 +67,7 @@ def test_browser_shell_exposes_course_chat_and_provider_surfaces() -> None:
     assert "Start an adaptive course assessment" in response.text
     assert "Anonymous student ID" in response.text
     assert "Classwide knowledge gaps" in response.text
-    assert "Save and open Assessments" in response.text
+    assert "Save and open tutoring chat" in response.text
     assert "openAssessmentForCourse" in response.text
     assert 'id="assessmentNav"' in response.text
     assert 'id="assessmentChapterFrom"' in response.text
@@ -75,7 +75,7 @@ def test_browser_shell_exposes_course_chat_and_provider_surfaces() -> None:
     assert "setupAssessmentChapterRange" in response.text
     assert "transitionTutoringToAssessment" in response.text
     assert 'id="assessmentResponseForm"' in response.text
-    assert 'id="assessmentAttemptSources"' in response.text
+    assert 'id="assessmentResponseResult"' in response.text
     assert "renderAssessmentRetry(out)" in response.text
     assert "How did this question feel?" in response.text
     assert 'id="syllabusForm"' in response.text

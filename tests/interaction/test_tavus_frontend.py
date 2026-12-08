@@ -33,7 +33,9 @@ const h = {
   context: {mode: 'tutoring', session_id: 'session-one', course_id: 'course-one'},
   requests: [], scripts: [], mounts: [], destroys: [], messages: [], transcripts: [],
   refreshes: [], timers: [], lifecycle: [], unexpected: [],
-  config: {enabled: true, deployment_id: 'deployment-fixture'},
+  config: {enabled: true, deployment_id: 'deployment-fixture', avatars: [
+    {name:'Ouvunc',deployment_id:'9c271dfc-bd31-405e-9d42-fef04ed56c6b'},
+    {name:'Alisa',deployment_id:'05726aba-df97-4fe4-96eb-bbf14a534c76'}]},
   session: {context: 'Signed DP session context', custom_greeting: 'Hello student'},
   autoReady: true,
 };
@@ -243,8 +245,7 @@ def test_success_attributes_memory_and_protocol(browser, mode):
         h.check(binding.options.method === 'POST', 'context was not POSTed');
         h.check(JSON.stringify(binding.body) === JSON.stringify(h.context), 'bridge context payload changed');
         h.check(binding.options.headers['content-type'] === 'application/json', 'missing JSON header');
-        const deployment = h.context.mode === 'assessment'
-          ? '9c271dfc-bd31-405e-9d42-fef04ed56c6b' : h.config.deployment_id;
+        const deployment = h.config.deployment_id;
         h.check(element.getAttribute('deployment-id') === deployment, 'wrong deployment');
         h.check(element.getAttribute('conversational-context') === h.session.context, 'missing session binding');
         h.check(element.getAttribute('custom-greeting') === h.session.custom_greeting, 'missing greeting');
@@ -451,7 +452,7 @@ def test_stale_context_request_cannot_mount_or_overwrite_status(browser, settlem
         await h.sleep(350);
         h.check(h.mounts.length === 1 && h.requests.length === requests, 'stale request triggered mounting or retries');
         h.check(h.status() === status, 'stale request overwrote current status');
-        h.check(h.mounts[0].getAttribute('memory-stores') === '9c271dfc-bd31-405e-9d42-fef04ed56c6b-assessment-new-assessment', 'wrong context mounted');
+        h.check(h.mounts[0].getAttribute('memory-stores') === h.config.deployment_id+'-assessment-new-assessment', 'wrong context mounted');
         h.check(h.mounts[0].getAttribute('conversational-context') !== 'STALE context', 'stale binding used');
         """,
         setup=r"""
@@ -506,7 +507,7 @@ def test_assessment_face_choice_survives_retry_and_waits_for_cleanup(browser):
         const ouvunc = '9c271dfc-bd31-405e-9d42-fef04ed56c6b';
         const alisa = '05726aba-df97-4fe4-96eb-bbf14a534c76';
         const select = document.querySelector('#assessment select[aria-label="Change faces"]');
-        h.check(select.value === ouvunc, 'assessment does not default to Ouvunc');
+        h.check(select.value === '', 'assessment overrides configured default');
         h.check(!document.querySelector('#chat select'), 'tutoring gained a selector');
         const change = value => {
           select.value = value;

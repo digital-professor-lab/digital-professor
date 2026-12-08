@@ -381,6 +381,66 @@ class AssessmentService:
             ],
         }
 
+    @staticmethod
+    def _calculus_demo_questions(bank_questions, selected_ids, starting_difficulty):
+        template = next(iter(bank_questions), None)
+        if template is None:
+            concept_id = selected_ids[0] if selected_ids else "course.topic"
+            template = {
+                "concept_id": concept_id,
+                "objective_ids": (),
+                "rubric": {"dimensions": []},
+                "grounding_refs": (),
+                "content_versions": (),
+                "expected_time_ms": 120000,
+            }
+        concept_id = selected_ids[0] if selected_ids else template.get("concept_id")
+        if not isinstance(concept_id, str):
+            concept_id = "course.topic"
+        repeated_templates = [
+            {"prompt_latex": r"Differentiate $\sin(x^2)$.", "choices": (r"$2x\cos(x^2)$", r"$\cos(x^2)$", r"$2x\sin(x^2)$", r"$-\cos(x^2)$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $\ln(x^2)$.", "choices": (r"$\dfrac{2}{x}$", r"$\dfrac{1}{x^2}$", r"$2\ln(x)$", r"$\dfrac{x}{2}$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $\exp((\ln x)^3)$.", "choices": (r"$\dfrac{3(\ln x)^2}{x}\exp((\ln x)^3)$", r"$3(\ln x)^2\exp((\ln x)^3)$", r"$\dfrac{1}{x}\exp((\ln x)^2)$", r"$\exp((\ln x)^3)$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $x^2\ln x$.", "choices": (r"$2x\ln x + x$", r"$x^2 + \ln x$", r"$2x\ln x$", r"$x\ln(x^2)$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $\dfrac{\ln x}{x}$.", "choices": (r"$\dfrac{1-\ln x}{x^2}$", r"$\dfrac{1}{x^2}$", r"$\dfrac{\ln x}{x^2}$", r"$\dfrac{1+\ln x}{x}$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $\cos(3x)$.", "choices": (r"$-3\sin(3x)$", r"$3\sin(3x)$", r"$-\sin(3x)$", r"$\cos(3x)$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $\exp(2x)$.", "choices": (r"$2\exp(2x)$", r"$\exp(2x)$", r"$2x\exp(2x)$", r"$\exp(x^2)$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $(3x+1)^4$.", "choices": (r"$12(3x+1)^3$", r"$4(3x+1)^3$", r"$12(3x+1)^4$", r"$(3x+1)^3$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $\sqrt{x}$.", "choices": (r"$\dfrac{1}{2\sqrt{x}}$", r"$\dfrac{1}{\sqrt{x}}$", r"$2\sqrt{x}$", r"$\dfrac{x}{2}$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $x^3\cos x$.", "choices": (r"$3x^2\cos x-x^3\sin x$", r"$3x^2\cos x+x^3\sin x$", r"$x^3\sin x$", r"$3x^2\sin x$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $\exp(x)\sin x$.", "choices": (r"$\exp(x)(\sin x+\cos x)$", r"$\exp(x)(\sin x-\cos x)$", r"$\exp(x)\cos x$", r"$\exp(x)\sin x$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $\ln(3x)$.", "choices": (r"$\dfrac{1}{x}$", r"$\dfrac{1}{3x}$", r"$\dfrac{3}{x}$", r"$\ln(3)$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $\dfrac{1}{x^3}$.", "choices": (r"$-\dfrac{3}{x^4}$", r"$\dfrac{3}{x^4}$", r"$-\dfrac{1}{3x^2}$", r"$-\dfrac{3}{x^2}$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $\tan(x^2)$.", "choices": (r"$2x\sec^2(x^2)$", r"$\sec^2(x^2)$", r"$2x\tan(x^2)$", r"$2x\cos^2(x^2)$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $\arcsin x$.", "choices": (r"$\dfrac{1}{\sqrt{1-x^2}}$", r"$\dfrac{-1}{\sqrt{1-x^2}}$", r"$\dfrac{1}{1+x^2}$", r"$\sqrt{1-x^2}$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $x^e$.", "choices": (r"$e x^{e-1}$", r"$x^e\ln x$", r"$e x^e$", r"$\dfrac{x^e}{e}$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $(x^2+1)^5$.", "choices": (r"$10x(x^2+1)^4$", r"$5(x^2+1)^4$", r"$10x(x^2+1)^5$", r"$2x(x^2+1)^4$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $\dfrac{x^2}{x+1}$.", "choices": (r"$\dfrac{x^2+2x}{(x+1)^2}$", r"$\dfrac{x^2}{(x+1)^2}$", r"$\dfrac{2x}{(x+1)^2}$", r"$\dfrac{x^2-2x}{(x+1)^2}$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $\exp(-3x)$.", "choices": (r"$-3\exp(-3x)$", r"$3\exp(-3x)$", r"$-\exp(-3x)$", r"$\exp(-3x)$"), "correct_choice": "A"},
+            {"prompt_latex": r"Differentiate $x\cos x$.", "choices": (r"$\cos x-x\sin x$", r"$\cos x+x\sin x$", r"$-x\sin x$", r"$\cos x-\sin x$"), "correct_choice": "A"},
+        ]
+        repeated = []
+        for index, template_question in enumerate(repeated_templates, start=1):
+            choice_ids = ("A", "B", "C", "D")
+            repeated.append({
+                **template,
+                "concept_id": concept_id,
+                "question_id": f"local-calculus-mc-{index:02d}-{uuid4().hex[:8]}",
+                "objective_ids": tuple(template.get("objective_ids", ())),
+                "question_type": "multiple_choice",
+                "difficulty_level": starting_difficulty,
+                "prompt_latex": template_question["prompt_latex"],
+                "figure": None,
+                "choices": tuple(
+                    {"choice_id": choice_id, "content_latex": value}
+                    for choice_id, value in zip(choice_ids, template_question["choices"])
+                ),
+                "answer_key": {"correct_choice_ids": [template_question["correct_choice"]]},
+                "repeat_demo": True,
+                "multiple_choice_demo": True,
+            })
+        return repeated
+
     def course_progress(self, assessment_id: str) -> dict[str, Any]:
         state = self._state(assessment_id)
         if not state.course_wide or state.question_bank_source_version is None:
@@ -417,6 +477,7 @@ class AssessmentService:
         course_id: str,
         student_id: str,
         concept_ids: list[str] | None = None,
+        repeat_demo: bool = False,
         starting_difficulty: int = 2,
         diagnostic_logging: bool = False,
         tutoring_history_signal: dict[str, Any] | None = None,
@@ -521,7 +582,6 @@ class AssessmentService:
                 if document.document_type in {"lecture_notes", "textbook"}
             }
         )
-        repeat_demo_session = True
         state = AssessmentSessionState(
             assessment_session_id=assessment_id,
             course_id=course_id,
@@ -550,65 +610,10 @@ class AssessmentService:
             question_bank_source_version=source_version,
             mastered_concepts=mastered,
             selected_concept_ids=selected_ids,
-            repeat_demo=repeat_demo_session,
+            repeat_demo=repeat_demo,
         )
-        template = next(iter(bank_questions), None)
-        if template is None:
-            concept_id = selected_ids[0] if selected_ids else "course.topic"
-            template = {
-                "concept_id": concept_id,
-                "objective_ids": (),
-                "rubric": {"dimensions": []},
-                "grounding_refs": (),
-                "content_versions": (),
-                "expected_time_ms": 120000,
-            }
-        concept_id = selected_ids[0] if selected_ids else template.get("concept_id")
-        if not isinstance(concept_id, str):
-            concept_id = "course.topic"
-        repeated_templates = [
-            {"prompt_latex": r"Differentiate $\sin(x^2)$.", "choices": (r"$2x\cos(x^2)$", r"$\cos(x^2)$", r"$2x\sin(x^2)$", r"$-\cos(x^2)$"), "correct_choice": "A"},
-            {"prompt_latex": r"Differentiate $\ln(x^2)$.", "choices": (r"$\dfrac{2}{x}$", r"$\dfrac{1}{x^2}$", r"$2\ln(x)$", r"$\dfrac{x}{2}$"), "correct_choice": "A"},
-            {"prompt_latex": r"Differentiate $\exp((\ln x)^3)$.", "choices": (r"$\dfrac{3(\ln x)^2}{x}\exp((\ln x)^3)$", r"$3(\ln x)^2\exp((\ln x)^3)$", r"$\dfrac{1}{x}\exp((\ln x)^2)$", r"$\exp((\ln x)^3)$"), "correct_choice": "A"},
-            {"prompt_latex": r"Differentiate $x^2\ln x$.", "choices": (r"$2x\ln x + x$", r"$x^2 + \ln x$", r"$2x\ln x$", r"$x\ln(x^2)$"), "correct_choice": "A"},
-            {"prompt_latex": r"Differentiate $\dfrac{\ln x}{x}$.", "choices": (r"$\dfrac{1-\ln x}{x^2}$", r"$\dfrac{1}{x^2}$", r"$\dfrac{\ln x}{x^2}$", r"$\dfrac{1+\ln x}{x}$"), "correct_choice": "A"},
-            {"prompt_latex": r"Differentiate $\cos(3x)$.", "choices": (r"$-3\sin(3x)$", r"$3\sin(3x)$", r"$-\sin(3x)$", r"$\cos(3x)$"), "correct_choice": "A"},
-            {"prompt_latex": r"Differentiate $\exp(2x)$.", "choices": (r"$2\exp(2x)$", r"$\exp(2x)$", r"$2x\exp(2x)$", r"$\exp(x^2)$"), "correct_choice": "A"},
-            {"prompt_latex": r"Differentiate $(3x+1)^4$.", "choices": (r"$12(3x+1)^3$", r"$4(3x+1)^3$", r"$12(3x+1)^4$", r"$(3x+1)^3$"), "correct_choice": "A"},
-            {"prompt_latex": r"Differentiate $\sqrt{x}$.", "choices": (r"$\dfrac{1}{2\sqrt{x}}$", r"$\dfrac{1}{\sqrt{x}}$", r"$2\sqrt{x}$", r"$\dfrac{x}{2}$"), "correct_choice": "A"},
-            {"prompt_latex": r"Differentiate $x^3\cos x$.", "choices": (r"$3x^2\cos x-x^3\sin x$", r"$3x^2\cos x+x^3\sin x$", r"$x^3\sin x$", r"$3x^2\sin x$"), "correct_choice": "A"},
-            {"prompt_latex": r"Differentiate $\exp(x)\sin x$.", "choices": (r"$\exp(x)(\sin x+\cos x)$", r"$\exp(x)(\sin x-\cos x)$", r"$\exp(x)\cos x$", r"$\exp(x)\sin x$"), "correct_choice": "A"},
-            {"prompt_latex": r"Differentiate $\ln(3x)$.", "choices": (r"$\dfrac{1}{x}$", r"$\dfrac{1}{3x}$", r"$\dfrac{3}{x}$", r"$\ln(3)$"), "correct_choice": "A"},
-            {"prompt_latex": r"Differentiate $\dfrac{1}{x^3}$.", "choices": (r"$-\dfrac{3}{x^4}$", r"$\dfrac{3}{x^4}$", r"$-\dfrac{1}{3x^2}$", r"$-\dfrac{3}{x^2}$"), "correct_choice": "A"},
-            {"prompt_latex": r"Differentiate $\tan(x^2)$.", "choices": (r"$2x\sec^2(x^2)$", r"$\sec^2(x^2)$", r"$2x\tan(x^2)$", r"$2x\cos^2(x^2)$"), "correct_choice": "A"},
-            {"prompt_latex": r"Differentiate $\arcsin x$.", "choices": (r"$\dfrac{1}{\sqrt{1-x^2}}$", r"$\dfrac{-1}{\sqrt{1-x^2}}$", r"$\dfrac{1}{1+x^2}$", r"$\sqrt{1-x^2}$"), "correct_choice": "A"},
-            {"prompt_latex": r"Differentiate $x^e$.", "choices": (r"$e x^{e-1}$", r"$x^e\ln x$", r"$e x^e$", r"$\dfrac{x^e}{e}$"), "correct_choice": "A"},
-            {"prompt_latex": r"Differentiate $(x^2+1)^5$.", "choices": (r"$10x(x^2+1)^4$", r"$5(x^2+1)^4$", r"$10x(x^2+1)^5$", r"$2x(x^2+1)^4$"), "correct_choice": "A"},
-            {"prompt_latex": r"Differentiate $\dfrac{x^2}{x+1}$.", "choices": (r"$\dfrac{x^2+2x}{(x+1)^2}$", r"$\dfrac{x^2}{(x+1)^2}$", r"$\dfrac{2x}{(x+1)^2}$", r"$\dfrac{x^2-2x}{(x+1)^2}$"), "correct_choice": "A"},
-            {"prompt_latex": r"Differentiate $\exp(-3x)$.", "choices": (r"$-3\exp(-3x)$", r"$3\exp(-3x)$", r"$-\exp(-3x)$", r"$\exp(-3x)$"), "correct_choice": "A"},
-            {"prompt_latex": r"Differentiate $x\cos x$.", "choices": (r"$\cos x-x\sin x$", r"$\cos x+x\sin x$", r"$-x\sin x$", r"$\cos x-\sin x$"), "correct_choice": "A"},
-        ]
-        repeated = []
-        for index, template_question in enumerate(repeated_templates, start=1):
-            choice_ids = ("A", "B", "C", "D")
-            repeated.append({
-                **template,
-                "concept_id": concept_id,
-                "question_id": f"local-calculus-mc-{index:02d}-{uuid4().hex[:8]}",
-                "objective_ids": tuple(template.get("objective_ids", ())),
-                "question_type": "multiple_choice",
-                "difficulty_level": starting_difficulty,
-                "prompt_latex": template_question["prompt_latex"],
-                "choices": tuple(
-                    {"choice_id": choice_id, "content_latex": value}
-                    for choice_id, value in zip(choice_ids, template_question["choices"])
-                ),
-                "answer_key": {"correct_choice_ids": [template_question["correct_choice"]]},
-                "repeat_demo": True,
-                "multiple_choice_demo": True,
-            })
-        state.question_queue = [self._question_from_bank(item, state) for item in repeated]
-        bank_questions = []
+        if repeat_demo:
+            bank_questions = self._calculus_demo_questions(bank_questions, selected_ids, starting_difficulty)
 
         question_counts: dict[str, int] = {}
         previously_asked = {
@@ -681,6 +686,7 @@ class AssessmentService:
             difficulty_level=item["difficulty_level"],
             question_type=item["question_type"],
             prompt_latex=item["prompt_latex"],
+            figure=item.get("figure"),
             choices=tuple(item["choices"]),
             answer_key=item["answer_key"],
             rubric=item["rubric"],
@@ -2053,6 +2059,7 @@ def _public_question(question: AssessmentQuestion | None) -> dict[str, Any] | No
         "question_type": question.question_type,
         "difficulty_level": question.difficulty_level,
         "prompt_latex": question.prompt_latex,
+        **({"figure": question.figure} if question.figure else {}),
         "choices": list(question.choices),
         "concept_ids": list(question.concept_ids),
         "status": question.status,

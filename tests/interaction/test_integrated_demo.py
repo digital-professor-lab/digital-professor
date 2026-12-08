@@ -619,3 +619,39 @@ def test_handwriting_requires_confirmation_then_joins_the_same_session() -> None
     snapshot = client.get(f"/api/sessions/{session['session_id']}").json()
     assert snapshot["transcript"][0]["modality"] == "handwriting_upload"
     assert snapshot["turn_count"] == 1
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_syllabus_provider_rejection_stops_publish_and_keeps_uploads(monkeypatch, status):
+    import httpx
+    from openai import AuthenticationError, PermissionDeniedError
+    from digital_professor.course_context.generator import _ensure_pipeline_path
+
+    monkeypatch.setenv("DIGITAL_PROFESSOR_PROVIDER", "openrouter")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-router")
+    monkeypatch.setenv("OPENAI_API_KEY", "test-openai")
+    monkeypatch.setenv("DIGITAL_PROFESSOR_API_KEY_ENV", "OPENAI_API_KEY")
+    _ensure_pipeline_path()
+    from course_context_pipeline.llm import LLMClient
+
+    calls = []
+
+    def reject(client, **kwargs):
+        calls.append(client.cfg.resolve_key())
+        response = httpx.Response(status, request=httpx.Request("POST", "https://example.test"))
+        error = AuthenticationError if status == 401 else PermissionDeniedError
+        raise error("sensitive upstream detail", response=response, body=None)
+
+    monkeypatch.setattr(LLMClient, "complete", reject)
+    app = create_app(runtime=DemoApplication())
+    with TestClient(app) as client:
+        assert client.post("/api/course-setup/syllabus", files={"file": ("syllabus.txt", SYLLABUS)}).is_success
+        assert client.post("/api/course-setup/notes", files={"files": ("lecture_notes.txt", NOTES)}).is_success
+        published = client.post("/api/course-setup/publish")
+        assert published.status_code == 502
+        assert "OPENROUTER_API_KEY" in published.json()["detail"]["message"]
+        assert "sensitive upstream detail" not in published.text
+        assert calls == ["test-router"]
+        assert not app.state.runtime.courses
+        assert app.state.pending_syllabus
+        assert app.state.pending_notes

@@ -10,6 +10,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
+from openai import AuthenticationError, PermissionDeniedError
+
 _log = logging.getLogger(__name__)
 
 
@@ -86,7 +88,9 @@ class CourseContextGenerator:
         _log.info("CourseContext: generating outline…")
         try:
             outline = generate_outline(syllabus_text, prompt, llm)
-        except (GenerationError, Exception) as exc:
+        except (AuthenticationError, PermissionDeniedError):
+            raise
+        except Exception as exc:
             raise CourseContextGenerationError(
                 f"Outline generation failed: {exc}"
             ) from exc
@@ -127,6 +131,10 @@ class CourseContextGenerator:
                 try:
                     idx, res = future.result()
                     results_by_index[idx] = res
+                except (AuthenticationError, PermissionDeniedError):
+                    for pending in futures:
+                        pending.cancel()
+                    raise
                 except Exception as exc:
                     module_id = module.get("id", "unknown-module")
                     module_failures.append(str(module_id))
@@ -151,7 +159,9 @@ class CourseContextGenerator:
             updates = generate_cross_module_prerequisites(cc, prompt, llm)
             n = apply_cross_module_prerequisites(cc, updates)
             _log.info("CourseContext: cross-module prerequisites added for %d concept(s)", n)
-        except (GenerationError, Exception) as exc:
+        except (AuthenticationError, PermissionDeniedError):
+            raise
+        except Exception as exc:
             _log.warning("Cross-module prerequisites step failed (skipped): %s", exc)
 
         _log.info("CourseContext: done — %d concept(s) across %d module(s)", len(cc["Concept"]), len(modules))

@@ -34,6 +34,7 @@ class AssessmentQuestion:
     retrieval_snapshot_id: str
     expected_time_ms: int | None
     presented_at: str | None = None
+    figure: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True, slots=True)

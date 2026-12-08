@@ -422,6 +422,7 @@ def test_coursewide_repeat_demo_uses_twenty_calculation_questions(tmp_path: Path
     started = service.start_course_assessment(
         course_id=workspace.course_id,
         student_id="student-repeat-demo",
+        repeat_demo=True,
     )
     assert started["question_limit"] == 20
 
@@ -865,6 +866,50 @@ def test_adaptive_assessment_api_exposes_bank_progress_and_cohort(
         assert cohort.json()["student_count"] == 1
 
 
+def test_class_activity_joins_resume_and_only_scores_its_own_students(tmp_path, monkeypatch):
+    from uuid import uuid4
+
+    monkeypatch.setenv("DP_ASSESSMENT_DB", str(tmp_path / "class.sqlite3"))
+    workspace = _workspace()
+    runtime = DemoApplication(trace_store=TimestampedTraceStore(tmp_path / "logs"))
+    runtime.publish_course(workspace)
+    app = create_app(runtime=runtime)
+    app.state.assessment.question_generation_provider = _BankProvider()
+    course = f"/api/courses/{workspace.course_id}"
+    with TestClient(app) as client:
+        assert client.post(course + "/class-activities").status_code == 409
+        assert client.post(course + "/assessment-bank").json()["status"] == "ready"
+        first, second = [client.post(course + "/class-activities").json()["id"] for _ in range(2)]
+        activity = f"/api/class-activities/{first}"
+        assert client.get(activity + "/qr").headers["content-type"] == "image/svg+xml"
+        students = []
+        for _ in range(2):
+            url = activity + "/join?browser_id=" + str(uuid4())
+            member = client.post(url).json()
+            assert client.post(url).json() == member
+            students.append(member["student_id"])
+            started = client.post(course + "/assessments", json={"student_id": students[-1], "activity_id": first})
+            session = started.json()["assessment_session_id"]
+            assert client.post(f"/api/assessments/{session}/responses", json={"response": "A"}).status_code == 200
+        assert len(set(students)) == 2
+        results = client.get(activity + "/results").json()
+        assert results["joined"] == results["topics"][0]["students"] == 2
+        assert results["topics"][0]["mean_score"] == 1
+        assert client.get(f"/api/class-activities/{second}/results").json() == {"joined": 0, "topics": []}
+        assert client.post(course + "/assessments", json={"student_id": students[0], "activity_id": second}).status_code == 409
+
+
+def test_shared_plot_tool_interprets_coordinates(tmp_path, monkeypatch):
+    monkeypatch.setenv("DP_ASSESSMENT_DB", str(tmp_path / "plots.sqlite3"))
+    with TestClient(create_app()) as client:
+        for kind in ("line", "scatter"):
+            out = client.post("/api/tools/plot", json={"kind": kind, "points": [[2,4],[0,0],[1,1]]}).json()
+            assert out["svg"].count("<circle") == 3
+            assert ("<polyline" in out["svg"]) == (kind == "line")
+            assert "increase" in out["interpretation"]
+        assert client.post("/api/tools/plot", json={"points": [[0, 1]]}).status_code == 422
+
+
 def test_review_save_returns_before_generation_and_reuses_the_pending_job(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1009,3 +1054,32 @@ def test_failed_build_is_locked_but_validated_concepts_survive_restart(tmp_path:
         assert [q for q in bank["questions"] if q["concept_id"] == concept_id] == questions
     resumed = restarted.start_course_assessment(course_id=course_id, student_id="student-locked")
     assert resumed["question"]["concept_ids"] == ["concept-0"]
+
+
+def test_scored_figure_reaches_student_and_bank_rejects_missing_visual(tmp_path, monkeypatch):
+    monkeypatch.setitem(globals(), "NOTES", NOTES + b"\nTime (s),Position (m)\n0,0\n1,3\n2,6\n")
+    service, workspace, provider, store = _service(tmp_path)
+    figure = {"kind": "scatter", "x_label": "Time (s)", "y_label": "Position (m)",
+              "points": [[0, 0], [1, 3], [2, 6]]}
+    payload = json.loads(provider.generate(system="", messages=[{
+        "content": json.dumps({"sources": [{"source_key": "S1"}]})
+    }]).text)
+    question = payload["questions"][0]
+    question.update(prompt_latex="In the graph below, what does the slope represent?", figure_source="S1",
+                    figure_basis="The derivative measures the instantaneous rate of change")
+    service.question_generation_provider = _FixedOutputProvider(json.dumps(payload))
+    cid = workspace.course_id
+    version = service.prepare_question_bank(cid)["source_version"]
+    saved = store.load_question_bank(cid, version)
+    assert next(q for q in saved["questions"] if q["question_type"] == "multiple_choice")["figure"] == figure
+    started = service.start_course_assessment(course_id=cid, student_id="student-figure-reader", starting_difficulty=2)
+    visible = started["question"]
+    assert visible["figure"] == figure and "answer_key" not in visible
+    evaluated = service.submit_response(started["assessment_session_id"], "A")
+    assert evaluated["evaluation"]["correctness_score"] == 1
+    question["figure_basis"] = "unrelated rainfall in another course"
+    with pytest.raises(QuestionBankGenerationError, match="supporting excerpt"):
+        build_question_bank(workspace, CourseRetrievalIndex(workspace), _FixedOutputProvider(json.dumps(payload)))
+    del question["figure_source"]
+    with pytest.raises(QuestionBankGenerationError, match="supplies none"):
+        build_question_bank(workspace, CourseRetrievalIndex(workspace), _FixedOutputProvider(json.dumps(payload)))

@@ -5,7 +5,8 @@
   const maxAttempts = 3;
   const panels = new Map();
   let deploymentId = null;
-  let assessmentDeployment = "9c271dfc-bd31-405e-9d42-fef04ed56c6b";
+  let assessmentDeployment = "";
+  let replyTimer;
   let faceSelect = null;
   let tearingDown = false;
   let configPromise = null;
@@ -68,14 +69,7 @@
     label.textContent = "Change faces";
     faceSelect = document.createElement("select");
     faceSelect.setAttribute("aria-label", "Change faces");
-    for (const [name, deployment, pal] of [
-      ["Ouvunc", assessmentDeployment, "p450673b6a01"],
-      ["Alisa", "05726aba-df97-4fe4-96eb-bbf14a534c76", "p0f15bca68aa"],
-    ]) {
-      const option = new Option(name, deployment);
-      option.dataset.palId = pal;
-      faceSelect.append(option);
-    }
+    faceSelect.append(new Option("Configured default", ""));
     faceSelect.value = assessmentDeployment;
     label.append(faceSelect);
     const help = document.createElement("p");
@@ -196,6 +190,7 @@
   }
 
   function destroyEmbed() {
+    clearTimeout(replyTimer);
     const oldEmbed = activeEmbed;
     const needsEnd = connected || callPending;
     activeEmbed = null;
@@ -400,6 +395,13 @@
       if (!isCurrent()) return;
       const config = await getConfig();
       if (!isCurrent()) return;
+      if (faceSelect) {
+        faceSelect.replaceChildren(new Option("Configured default", ""));
+        for (const avatar of config?.avatars || []) {
+          faceSelect.append(new Option(avatar.name, avatar.deployment_id));
+        }
+        faceSelect.value = assessmentDeployment;
+      }
       state.deploymentId = state.selectedDeployment ||
         (typeof config?.deployment_id === "string" ? config.deployment_id.trim() : null);
       deploymentId = state.deploymentId;
@@ -417,6 +419,7 @@
       if (typeof sessionContext?.context !== "string" || !sessionContext.context.trim()) {
         throw failure("Tavus session binding returned invalid context.", false);
       }
+      state.diagnosticToken = sessionContext.diagnostic_token;
 
       await loadEmbedScript();
       if (!isCurrent()) return;
@@ -445,9 +448,11 @@
         callPending = true;
         updateFaceSelector();
         setStatus(panelState, "Connected. Tavus handles speech and avatar presentation; DP handles decisions.");
+        if (element.hasAttribute("custom-greeting")) awaitAvatarReply();
       });
       element.addEventListener("tavus:conversation-ended", () => {
         if (activeEmbed !== element) return;
+        clearTimeout(replyTimer);
         clearTimeout(state.readyTimer);
         state.phase = "ended";
         connected = false;
@@ -498,14 +503,32 @@
     if (!properties || typeof properties.speech !== "string") return;
     const bridge = window.digitalProfessorTavus;
     if (properties.role === "user" && properties.final !== false) {
+      awaitAvatarReply();
       bridge.showVoiceTranscript(mode, properties.speech);
-      if (mode === "tutoring") void bridge.refreshTutoringSession(800);
+      if (mode === "tutoring") void Promise.resolve(bridge.refreshTutoringSession(800)).catch(console.warn);
       return;
     }
     if (properties.role === "pal" || properties.role === "replica") {
-      if (mode === "tutoring") void bridge.refreshTutoringSession(600);
-      else void bridge.refreshAssessment();
+      clearTimeout(replyTimer);
+      if (activePanel) setStatus(activePanel, "Avatar replied.");
+      void Promise.resolve(mode === "tutoring" ? bridge.refreshTutoringSession(600) : bridge.refreshAssessment()).catch(console.warn);
     }
+  }
+
+  function awaitAvatarReply() {
+    clearTimeout(replyTimer);
+    replyTimer = setTimeout(() => {
+      if (!connected || !activePanel) return;
+      const message = "No avatar reply observed yet. Check this deployment's voice, Custom LLM gateway and tunnel. You can continue in text.";
+      setStatus(activePanel, message, true);
+      console.warn(message, deploymentId);
+      if (session?.diagnosticToken) {
+        void fetch("/api/tavus/playback-timeout", {
+          method: "POST", headers: {"content-type": "application/json"},
+          body: JSON.stringify({context_token: session.diagnosticToken, deployment_id: deploymentId}),
+        }).catch(error => console.warn("Could not record avatar timeout", error));
+      }
+    }, 30000);
   }
 
   function speakText(text) {
@@ -515,10 +538,22 @@
       return false;
     }
     try {
-      activeEmbed.sendMessage({
+      const embed = activeEmbed;
+      const sent = embed.sendMessage({
         event_type: "conversation.echo",
         properties: { modality: "text", text, done: true },
       });
+      awaitAvatarReply();
+      if (sent?.then) {
+        return Promise.resolve(sent).then(() => true, error => {
+          console.warn("Tavus rejected the playback request", error);
+          if (activeEmbed === embed) {
+            clearTimeout(replyTimer);
+            setStatus(activePanel, "Avatar playback failed. Your reply is available in text.", true);
+          }
+          return false;
+        });
+      }
       return true;
     } catch (error) {
       console.error("Could not send the Digital Professor reply to Tavus:", error);

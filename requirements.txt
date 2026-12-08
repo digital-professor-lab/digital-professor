@@ -32,6 +32,7 @@ pymupdf
 fastapi
 uvicorn
 python-multipart
+qrcode>=8,<9
 
 # Testing
 pytest

@@ -18,6 +18,7 @@ from digital_professor.course_context.ingestion import CourseWorkspace
 from digital_professor.retrieval.index import CourseRetrievalIndex, RetrievedPassage
 
 from .store import SQLiteAssessmentStore
+from digital_professor.plotting import from_text
 
 QUESTION_TYPES = ("multiple_choice", "true_false", "open_ended")
 _MAX_CONCURRENT_CONCEPTS = 3
@@ -44,6 +45,8 @@ _QUESTION_BANK_SCHEMA: dict[str, Any] = {
                 "additionalProperties": False,
                 "properties": {
                     "question_type": {"enum": list(QUESTION_TYPES)},
+                    "figure_source": {"type": "string", "pattern": "^S[1-4]$"},
+                    "figure_basis": {"type": "string", "minLength": 6, "maxLength": 1200},
                     "difficulty_level": {"type": "integer", "minimum": 1, "maximum": 5},
                     "prompt_latex": {"type": "string", "minLength": 1, "maxLength": 2000},
                     "choices": {
@@ -166,6 +169,7 @@ def build_question_bank(
                     "question_type": question["question_type"],
                     "difficulty_level": question["difficulty_level"],
                     "prompt_latex": question["prompt_latex"].strip(),
+                    **({"figure": question["figure"], "figure_basis": question["figure_basis"]} if "figure" in question else {}),
                     "choices": question["choices"],
                     "answer_key": question["answer_key"],
                     "rubric": _rubric(question["question_type"]),
@@ -315,6 +319,11 @@ def _generate_concept_questions(
             for index, item in enumerate(evidence, start=1)
         ],
     }
+    for source in scope["sources"]:
+        if source["source_type"] == "lecture_notes":
+            figure = from_text(source["text"])
+            if figure:
+                source["available_figure"] = figure.model_dump(mode="json")
     system = (
         "You create assessment questions for one specified course concept. "
         "Use only the supplied Course Context and evidence passages. Lecture notes are authoritative; "
@@ -322,6 +331,11 @@ def _generate_concept_questions(
         "Do not use course administration, grading, schedules, or unrelated syllabus details. "
         "Return only a JSON object with exactly three questions: one multiple_choice, one true_false, "
         "and one open_ended. Every answer key must be directly supported by the supplied passages. "
+        "When a passage provides an available_figure relevant to the assigned concept, use it for "
+        "a question that asks students to interpret the displayed data. Set figure_source to its source_key "
+        "and figure_basis to the exact supporting excerpt. The app draws the provided axes and values. "
+        "Write the answer key using those exact values. If none fits, omit both figure fields and ask "
+        "a text question. Never invent data or reference an absent image. "
         "Include source_keys for the evidence that supports each question. Copy only these short keys "
         f"exactly as supplied: {', '.join(source_ids)}. Never invent or return passage IDs. "
         "For open-ended required_elements, use short exact phrases that a deterministic evaluator can match. "
@@ -384,7 +398,7 @@ def _generate_concept_questions(
         if finish in {"refusal", "content_filter"}:
             raise QuestionBankGenerationError(f"The provider declined generation for concept {concept_id}.")
         try:
-            return _validate_concept_output(getattr(result, "text", None), concept_id, source_ids)
+            return _validate_concept_output(getattr(result, "text", None), concept_id, source_ids, scope["sources"])
         except QuestionBankGenerationError as error:
             if attempt == 2:
                 reason = f" Provider finish reason: {finish}." if finish else ""
@@ -398,7 +412,7 @@ def _generate_concept_questions(
 
 
 def _validate_concept_output(
-    text: object, concept_id: str, source_ids: dict[str, str]
+    text: object, concept_id: str, source_ids: dict[str, str], sources: list[dict]
 ) -> list[dict[str, Any]]:
     if not isinstance(text, str) or not text.strip():
         raise QuestionBankGenerationError(
@@ -429,6 +443,17 @@ def _validate_concept_output(
             f"Question-bank output for concept {concept_id} must contain each supported question type once."
         )
     for question in questions:
+        if "figure_source" in question:
+            key = question.pop("figure_source")
+            source = next((s for s in sources if s["source_key"] == key), None)
+            basis = question.get("figure_basis", "").strip()
+            if (key not in question["source_keys"] or not source or not source.get("available_figure")
+                    or len(basis) < 6 or basis not in source["text"]):
+                raise QuestionBankGenerationError("Figure requires a supporting excerpt and plottable data from the cited lecture notes.")
+            question["figure"] = source["available_figure"]
+        elif re.search(r"\b(graph|figure|plot|chart|image)\s+(below|above|shown|provided|depicted)\b",
+                       question["prompt_latex"], re.IGNORECASE):
+            raise QuestionBankGenerationError("Question refers to a displayed figure but supplies none.")
         source_keys = question.pop("source_keys")
         unknown_keys = [key for key in source_keys if key not in source_ids]
         if unknown_keys:

@@ -106,7 +106,10 @@ class OpenAIHandwritingRecognizer:
             "type": "input_text",
             "text": (
                 f"Faithfully transcribe the student's work from {filename}. Preserve line order, "
-                "visible mistakes, notation, and crossed-out work. Use Markdown with valid LaTeX, "
+                "visible mistakes, notation, and crossed-out work. For a graph or diagram, transcribe its "
+                "title, axis labels, units, legend, visible points and shape. Distinguish labeled values "
+                "from visual estimates. Flag unreadable labels. Describe observations without drawing "
+                "conclusions or attributing an interpretation to the student. Use Markdown with valid LaTeX, "
                 "delimiting inline equations with $...$ and standalone equations with $$...$$. Do not "
                 "solve, grade, simplify, or silently correct anything. Return ordered steps with page "
                 "and visible region labels. Flag uncertain signs, operators, digits, variables, "

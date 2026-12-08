@@ -52,11 +52,29 @@ class ProviderConfiguration:
     def from_environment(cls) -> "ProviderConfiguration":
         provider = os.getenv("DIGITAL_PROFESSOR_PROVIDER", "openai").strip().lower()
         profile = provider_profile(provider)
+        base_url = os.getenv("DIGITAL_PROFESSOR_BASE_URL") or profile_base_url(profile)
+        key_env = (os.getenv("DIGITAL_PROFESSOR_API_KEY_ENV") or "").strip() or profile.default_api_key_env
+        # Legacy .env files sometimes still select OPENAI_API_KEY after switching hosts.
+        # Preserve custom aliases and gateway configurations; on a stock provider endpoint
+        # prefer its configured credential over another provider's reserved variable.
+        stock_url = profile.default_base_url or "https://api.openai.com/v1"
+        uses_stock_endpoint = (base_url or stock_url).rstrip("/") == stock_url.rstrip("/")
+        selects_other_provider_key = any(
+            p.provider_id not in (provider, "custom") and p.default_api_key_env == key_env
+            for p in PROVIDER_PROFILES.values()
+        )
+        if (
+            provider != "custom"
+            and uses_stock_endpoint
+            and selects_other_provider_key
+            and os.getenv(profile.default_api_key_env)
+        ):
+            key_env = profile.default_api_key_env
         return cls(
             provider=provider,
             model=os.getenv("DIGITAL_PROFESSOR_MODEL", "gpt-4.1-mini"),
-            base_url=os.getenv("DIGITAL_PROFESSOR_BASE_URL") or profile_base_url(profile),
-            api_key_env=os.getenv("DIGITAL_PROFESSOR_API_KEY_ENV", profile.default_api_key_env),
+            base_url=base_url,
+            api_key_env=key_env,
             input_cost_per_million=_optional_float(
                 os.getenv("DIGITAL_PROFESSOR_INPUT_COST_PER_MILLION")
             ),

@@ -284,20 +284,25 @@ class _MemoryData:
                 order = {r["record_id"]: r["row_index"] for r in rows}
                 self.vectors[key] = matrix[[order[r["record_id"]] for r in self.records]]
         self.by_id = {r["record_id"]: r for r in self.records}
+        self.scope_records = defaultdict(list)
+        self.flagged_records = set()
+        for i, record in enumerate(self.records):
+            self.scope_records[(record["course_id"], record["scope_status"])].append(i)
+            if self.catalog.open_issues(record["document_id"], record["source_line_start"], record["source_line_end"]):
+                self.flagged_records.add(i)
+        self._eligible_cache = {}
         self.fts = sqlite3.connect(":memory:", check_same_thread=False)
         self.fts.execute("CREATE VIRTUAL TABLE t USING fts5(body, tokenize='porter unicode61')")
         self.fts.executemany("INSERT INTO t(rowid, body) VALUES (?, ?)",
                              [(i, r["input_text"]) for i, r in enumerate(self.records)])
 
     def eligible(self, course_id: str | None, scopes: list[str], include_flagged: bool) -> list[int]:
-        keep = []
-        for i, r in enumerate(self.records):
-            if r["scope_status"] not in scopes or (course_id and r["course_id"] != course_id):
-                continue
-            if not include_flagged and self.catalog.open_issues(r["document_id"], r["source_line_start"], r["source_line_end"]):
-                continue
-            keep.append(i)
-        return keep
+        key = (course_id, frozenset(scopes), include_flagged)
+        if key not in self._eligible_cache:
+            candidates = (i for (course, scope), indexes in self.scope_records.items()
+                          if (not course_id or course_id == course) and scope in key[1] for i in indexes)
+            self._eligible_cache[key] = sorted(i for i in candidates if include_flagged or i not in self.flagged_records)
+        return self._eligible_cache[key]
 
 
 def _websearch_terms(query_text: str) -> tuple[list[str], str]:

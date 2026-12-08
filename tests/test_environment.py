@@ -38,6 +38,7 @@ IMPORT_NAMES = {
     "uvicorn": "uvicorn",
     "python-multipart": "multipart",
     "pytest": "pytest",
+    "qrcode": "qrcode",
     "sympy": "sympy",
     "responses": "responses",
     "jsonschema": "jsonschema",

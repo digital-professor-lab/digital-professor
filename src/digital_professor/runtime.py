@@ -547,6 +547,7 @@ class DemoApplication:
         session.prior_submission_id = result.submission.submission_id
         session.prior_evidence_id = result.evidence.evidence_id
         session.prior_action_id = result.action.action_id
+        visual = {"figure": result.action.content["figure"]} if "figure" in result.action.content else {}
         sources = [_source_dict(item) for item in session.engine.last_passages]
         generation = session.engine.last_generation
         turn_duration_ms = round((time.perf_counter() - started) * 1000)
@@ -655,6 +656,7 @@ class DemoApplication:
                 {
                     "role": "assistant",
                     "content": internal_response["message"],
+                    **visual,
                     "turn_id": turn_id,
                     "action_type": internal_response["action_type"],
                     "sources": sources,
@@ -686,6 +688,7 @@ class DemoApplication:
             "course_id": session.course.course_id,
             "turn_id": turn_id,
             "message": internal_response["message"],
+            **visual,
             "action_type": internal_response["action_type"],
             "tutoring_completed": tutoring_completed,
             "sources": sources,
@@ -849,6 +852,7 @@ class DemoApplication:
         session.prior_submission_id = result.submission.submission_id
         session.prior_evidence_id = result.evidence.evidence_id
         session.prior_action_id = result.action.action_id
+        visual = {"figure": result.action.content["figure"]} if "figure" in result.action.content else {}
         sources = [_source_dict(item) for item in session.engine.last_passages]
         generation = session.engine.last_generation
         estimated_cost = generation.estimated_cost_usd if generation else None
@@ -933,6 +937,7 @@ class DemoApplication:
                 {
                     "role": "assistant",
                     "content": internal_response["message"],
+                    **visual,
                     "turn_id": result.evidence.turn_id,
                     "action_type": internal_response["action_type"],
                     "sources": sources,
@@ -943,6 +948,7 @@ class DemoApplication:
             "session_id": session.session_id,
             "turn_id": result.evidence.turn_id,
             "message": internal_response["message"],
+            **visual,
             "action_type": internal_response["action_type"],
             "sources": sources,
         }

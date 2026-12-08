@@ -284,11 +284,13 @@ def build_judge_prompt(*, question: Any, student_text: str, open_gaps: Sequence[
 
 def judge_turn(provider: Any, *, question: Any, student_text: str, open_gaps: Sequence[Mapping[str, Any]],
                math: Mapping[str, Any], phase: str, last_card: str | None, need_read: bool,
-               need_assessment: bool, max_retries: int = 1) -> Judgment:
+               need_assessment: bool, max_retries: int = 1, figure_context: str = "") -> Judgment:
     """Run the judge model. Never raises: on failure ``failed`` is set and ``error`` says why."""
     judgment = Judgment()
     system, user = build_judge_prompt(question=question, student_text=student_text, open_gaps=open_gaps,
                                       math=math, phase=phase, last_card=last_card, need_read=need_read)
+    if figure_context:
+        system += "\nPreviously displayed course figure (context only, never student evidence): " + figure_context
     messages = [{"role": "user", "content": user}]
     slots = [g["target_slot"] for g in open_gaps]
     for _ in range(max_retries + 1):

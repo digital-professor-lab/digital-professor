@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from uuid import uuid4
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +30,15 @@ class SQLiteAssessmentStore:
 
     def _initialize(self) -> None:
         with self._connect() as connection:
+            connection.executescript("""
+                CREATE TABLE IF NOT EXISTS class_activities (
+                    id TEXT PRIMARY KEY, course_id TEXT NOT NULL, version TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS class_members (
+                    activity_id TEXT NOT NULL, browser_id TEXT NOT NULL, student_id TEXT NOT NULL UNIQUE,
+                    PRIMARY KEY (activity_id, browser_id)
+                );
+            """)
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS assessment_question_banks (
@@ -100,6 +110,50 @@ class SQLiteAssessmentStore:
                 )
                 """
             )
+
+    def create_activity(self, course_id: str, version: str) -> str:
+        activity_id = uuid4().hex
+        with self._connect() as db:
+            db.execute("INSERT INTO class_activities VALUES (?, ?, ?)", (activity_id, course_id, version))
+        return activity_id
+
+    def activity(self, activity_id: str) -> dict | None:
+        with self._connect() as db:
+            row = db.execute("SELECT * FROM class_activities WHERE id=?", (activity_id,)).fetchone()
+        return dict(row) if row else None
+
+    def join_activity(self, activity_id: str, browser_id: str) -> str:
+        with self._connect() as db:
+            db.execute("INSERT INTO class_members VALUES (?, ?, ?) ON CONFLICT(activity_id,browser_id) DO NOTHING",
+                       (activity_id, browser_id, "student-" + uuid4().hex))
+            return db.execute("SELECT student_id FROM class_members WHERE activity_id=? AND browser_id=?",
+                              (activity_id, browser_id)).fetchone()[0]
+
+    def is_member(self, activity_id: str, student_id: str) -> bool:
+        with self._connect() as db:
+            return db.execute("SELECT 1 FROM class_members WHERE activity_id=? AND student_id=?",
+                              (activity_id, student_id)).fetchone() is not None
+
+    def activity_results(self, activity_id: str) -> dict:
+        with self._connect() as db:
+            joined = db.execute("SELECT COUNT(*) FROM class_members WHERE activity_id=?", (activity_id,)).fetchone()[0]
+            rows = db.execute("""
+                WITH observations AS (
+                    SELECT o.*, ROW_NUMBER() OVER (
+                        PARTITION BY o.student_id,o.question_id ORDER BY o.created_at,o.evaluation_id
+                    ) AS attempt
+                    FROM class_activities a JOIN class_members m ON m.activity_id=a.id
+                    JOIN assessment_observations o ON o.course_id=a.course_id
+                        AND o.source_version=a.version AND o.student_id=m.student_id
+                    WHERE a.id=?
+                ), student_means AS (
+                    SELECT concept_id, student_id, AVG(score) AS score FROM observations
+                    WHERE attempt=1 GROUP BY concept_id, student_id
+                )
+                SELECT concept_id, COUNT(*) AS students, AVG(score) AS mean_score
+                FROM student_means GROUP BY concept_id ORDER BY mean_score, concept_id
+            """, (activity_id,)).fetchall()
+        return {"joined": joined, "topics": [dict(row) for row in rows]}
 
     def save_question_bank(
         self,

@@ -392,7 +392,11 @@ class ToolCourseRetrieval:
         except Exception as error:      # model files missing, out of memory, ...
             raise RetrievalUnavailable(f"embedding the course failed: {str(error)[:300]}") from error
 
-        catalog = Catalog(root=root, documents=documents, passages=passages, issues=[], concept_passages={},
+        concept_passages: dict[str, list[str]] = {}
+        for passage_id, passage in passages.items():
+            for concept in passage["concept_ids"]:
+                concept_passages.setdefault(concept, []).append(passage_id)
+        catalog = Catalog(root=root, documents=documents, passages=passages, issues=[], concept_passages=concept_passages,
                           course_names={workspace.course_id: workspace.course_name})
         try:
             backend = IngestedCourseBackend(

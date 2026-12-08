@@ -38,3 +38,16 @@ def test_no_temperature_is_sent_to_claude_models() -> None:
     assert "temperature" not in sent[0] and sent[1]["temperature"] == 0.2
     assert sent[2]["response_format"] == {"type": "json_object"}
     assert fixed_temperature("anthropic/claude-opus-5.5") and not fixed_temperature("deepseek-chat")
+
+
+def test_openrouter_uses_its_configured_key_with_a_stale_provider_selector(monkeypatch):
+    monkeypatch.setenv("DIGITAL_PROFESSOR_PROVIDER", "openrouter")
+    monkeypatch.setenv("DIGITAL_PROFESSOR_API_KEY_ENV", "OPENAI_API_KEY")
+    monkeypatch.setenv("OPENAI_API_KEY", "test-openai")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-router")
+    config = ProviderConfiguration.from_environment()
+    assert (config.api_key_env, config.api_key) == ("OPENROUTER_API_KEY", "test-router")
+
+    monkeypatch.setenv("DIGITAL_PROFESSOR_API_KEY_ENV", "TEAM_ROUTER_KEY")
+    monkeypatch.setenv("TEAM_ROUTER_KEY", "test-team")
+    assert ProviderConfiguration.from_environment().api_key == "test-team"

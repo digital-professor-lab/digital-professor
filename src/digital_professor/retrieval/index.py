@@ -23,9 +23,8 @@ _CONCEPT_BOOST = 2.0
 class CourseRetrievalIndex:
     """Course-scoped lexical retrieval index.
 
-    Only blocks that have been tagged with at least one concept_id are indexed —
-    untagged blocks are outside the course's concept coverage and must not be
-    surfaced as citations.
+    A course-local graph links terms and tagged concepts to their source passages.
+    Untagged passages remain searchable by their terms.
     """
 
     def __init__(self, workspace: CourseWorkspace) -> None:
@@ -39,6 +38,20 @@ class CourseRetrievalIndex:
             for chunk in document.chunks
         )
         self._terms = {chunk.passage_id: _terms(chunk.text) for chunk in self._chunks}
+        self.term_passages: dict[str, set[int]] = {}
+        self.concept_passages: dict[str, set[int]] = {}
+        self.source_passages: dict[str, set[int]] = {}
+        self.prerequisites = {
+            concept["id"]: tuple(concept.get("prerequisite_ids") or ())
+            for concept in (workspace.course_context or {}).get("Concept", [])
+            if isinstance(concept, dict) and isinstance(concept.get("id"), str)
+        }
+        for index, chunk in enumerate(self._chunks):
+            for term in self._terms[chunk.passage_id]:
+                self.term_passages.setdefault(term, set()).add(index)
+            for concept in chunk.concept_ids:
+                self.concept_passages.setdefault(concept, set()).add(index)
+            self.source_passages.setdefault(chunk.document_type, set()).add(index)
 
     def search(
         self,
@@ -62,17 +75,23 @@ class CourseRetrievalIndex:
         wanted = _terms(query)
         if not wanted:
             return ()
-        query_concepts = set(concept_ids)
+        candidates = set().union(*(self.term_passages.get(t, ()) for t in wanted))
+        if document_types is not None:
+            candidates.intersection_update(set().union(*(self.source_passages.get(t, ()) for t in document_types)))
+        boosted = set().union(*(self.concept_passages.get(c, ()) for c in concept_ids))
+        related = set().union(*(self.concept_passages.get(parent, ())
+                                for c in concept_ids for parent in self.prerequisites.get(c, ())))
         scored: list[tuple[float, IngestedBlock]] = []
-        for chunk in self._chunks:
-            if document_types is not None and chunk.document_type not in document_types:
-                continue
+        for index in candidates:
+            chunk = self._chunks[index]
             overlap = wanted & self._terms[chunk.passage_id]
             if not overlap:
                 continue
             score = len(overlap) / math.sqrt(max(1, len(self._terms[chunk.passage_id])))
-            if query_concepts and query_concepts.intersection(chunk.concept_ids):
+            if index in boosted:
                 score *= _CONCEPT_BOOST
+            elif index in related:
+                score *= 1.25
             scored.append((score, chunk))
         scored.sort(key=lambda item: (-item[0], item[1].passage_id))
         return tuple(

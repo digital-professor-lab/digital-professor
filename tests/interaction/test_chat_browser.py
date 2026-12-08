@@ -39,7 +39,7 @@ const until=async condition=>{
   for(let i=0;i<100;i++){if(condition())return;await new Promise(r=>setTimeout(r,10))}
   throw Error('Timed out waiting for browser state');
 };
-await tick();
+await startup;
 testLogs.length=0;
 const source={filename:'course.pdf',page_number:2,line_start:3,line_end:8,
   highlight_url:'/source-link-that-must-not-render'};
@@ -73,7 +73,7 @@ const noChatError=()=>check(!/Request failed|fixture technical/i.test($('#chatMe
 const unlocked=()=>check(!$('#sendButton').disabled&&!$('#chatInput').readOnly&&
   !document.querySelector('#chatMessages .typing'),'composer or typing indicator stayed pending');
 const noSources=()=>check(!document.querySelector(
-  '#chatMessages a,#activityList a,#assessment a[href*="source-link-that-must-not-render"],.sources'),
+  '#chatMessages a,#activityList a,#assessmentQuestionPanel a[href*="source-link-that-must-not-render"],#assessmentEvaluationPanel a[href*="source-link-that-must-not-render"],.sources'),
   'course source links were rendered');
 const ancillaryStatus=()=>{
   const status=$('#turnProgressText');
@@ -121,7 +121,7 @@ def browser_page(tmp_path: Path):
         page = tmp_path / "chat.html"
         page.write_text(
             PAGE.read_text().replace("<head>", "<head>" + BOOTSTRAP).replace(
-                "</body>", script + "</body>"
+                "</body>", "<script>" + PAGE.with_name("class-tools.js").read_text() + "</script>" + script + "</body>"
             )
         )
         env = dict(os.environ, TMPDIR=str(tmp_path), TMP=str(tmp_path), TEMP=str(tmp_path))
@@ -427,10 +427,64 @@ def test_assessment_feedback_and_retry_have_no_source_links(browser_page):
     """)
 
 
+def test_plot_tools_and_class_share_controls(browser_page):
+    browser_page(r"""
+    check(!document.querySelector('.figure-practice'),'unrelated practice widget on page');
+    const figure={x_label:'Time (min)',y_label:'Volume (L)',kind:'line',points:[[0,2],[1,6],[2,10]]};
+    window.fetch=async(path,options={})=>{
+      if(path.endsWith('/turns')){check(JSON.parse(options.body).text==='Plot the volume table from lecture','plot action ignored draft');return reply({message:'Compare two points in the notes.',figure});}
+      if(path.endsWith('/activity'))return reply({turns:[],events:[]});
+      if(path.endsWith('/class-activities'))return reply({id:'class-demo'});
+      if(path.endsWith('/results'))return reply({joined:2,topics:[{name:'Derivatives',students:2,mean_score:0.5}]});
+      throw Error('Unexpected request '+path);
+    };
+    $('#chatInput').value='the volume table from lecture';
+    $('#plotDraft').click();
+    await until(()=>$('#chatMessages .assistant .chat-figure svg'));
+    check($('#chatMessages .assistant .chat-figure svg'),'missing inline figure in tutor reply');
+    const q={assessment_question_id:'q1',concept_ids:[],choices:[],difficulty_level:2,question_type:'open_ended',prompt_latex:'Interpret the graph.',figure};
+    renderAssessmentQuestion(q);
+    check($('#assessmentFigure svg')?.getAttribute('aria-label').includes('Volume'),'scored item missing figure');
+    renderAssessmentQuestion({...q,figure:null});
+    check(!$('#assessmentFigure svg'),'previous figure leaked into the next question');
+    state.courses=[{course_id:'demo',course_name:'Calculus'}];
+    $('#professorMode').click();
+    $('#classNav').click();
+    $('#openClass').click();
+    await until(()=>$('#classResults').textContent.includes('50%'));
+    check($('#classJoin img').src.endsWith('/class-demo/qr'),'missing join QR');
+    """)
+
+
 def test_source_rendering_removed_but_course_ingestion_retained():
     page = PAGE.read_text()
     assert "addSources" not in page
-    assert "highlight_url" not in page
+    # Verified extra coverage links belong in the progress report, outside chat.
+    chat = page[page.index('id="chatPanel"'):page.index('id="assessmentStartPanel"')]
+    assert "highlight_url" not in chat
     assert "Relevant passages from your course material" not in page
     for surface in ('id="syllabusForm"', 'id="notesForm"', "Course sources", "FormData"):
         assert surface in page
+
+
+def test_publication_and_context_review_open_tutoring(browser_page):
+    browser_page(r"""
+    const course={course_id:'published',course_name:'Mechanics',documents:[],course_context_status:'validated'};
+    const cc={Course:{},Concept:[],Module:[],LearningObjective:[]};
+    window.fetch=async(path,options={})=>{
+      if(path.startsWith('/api/course-setup/publish'))return reply(course);
+      if(path.startsWith('/api/courses?'))return reply([course]);
+      if(path==='/api/status')return reply({ready_for_query:true,provider:{}});
+      if(path.endsWith('/course-context'))return reply({status:options.method==='PATCH'?'reviewed':course.course_context_status,course_context:cc,review:{items:[]}});
+      throw Error('Unexpected request '+path);
+    };
+    await prepareCourse();
+    check($('#chat').classList.contains('active') && $('#courseSelect').value==='published','publish did not open the correct chat');
+    check(!state.sessionId && !$('#startPanel').classList.contains('hidden'),'previous chat still active');
+    switchTab('courses');
+    course.course_context_status='review_required';
+    await prepareCourse();
+    check($('#courses').classList.contains('active') && document.getElementById('svr-save-published'),'review gate was bypassed');
+    await saveStepReview('published');
+    check($('#chat').classList.contains('active') && $('#courseSelect').value==='published','review did not open chat');
+    """)

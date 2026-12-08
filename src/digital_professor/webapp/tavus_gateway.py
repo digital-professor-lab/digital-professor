@@ -41,6 +41,15 @@ def create_gateway_app(*, backend_turn: BackendTurn | None = None) -> FastAPI:
     """Build an isolated app exposing only Tavus's authenticated completion route."""
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
+    @app.middleware("http")
+    async def report_failed_turn(request: Request, call_next):
+        started = time.monotonic()
+        response = await call_next(request)
+        if request.url.path == "/chat/completions" and response.status_code >= 400:
+            _log.warning("Tavus voice turn failed (HTTP %d, %.2fs). Check PAL credentials, session context and backend access.",
+                         response.status_code, time.monotonic() - started)
+        return response
+
     @app.post("/chat/completions")
     async def chat_completions(request: Request) -> StreamingResponse:
         expected_key = os.getenv("DP_TAVUS_LLM_API_KEY", "")

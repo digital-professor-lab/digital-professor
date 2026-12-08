@@ -18,6 +18,7 @@ never saw changes nothing.
 from __future__ import annotations
 
 import copy
+import json
 import os
 import re
 import time
@@ -35,6 +36,7 @@ from digital_professor.providers import GenerationResult
 from digital_professor.retrieval.course_retrieval import describe_index, last_outcome
 from digital_professor.retrieval.index import RetrievedPassage
 
+from .course_figures import build_course_figure, wants_course_figure
 from .decide import FIXED_SITUATIONS, Decision, TurnInputs, decide
 from .judge import (PROMPT_VERSION, Judgment, elapsed_ms, judge_turn, read_by_code, read_by_heuristic,
                     safety_signal)
@@ -108,6 +110,7 @@ class GroundedDemoEngine:
             if block.document_id == after.document_id:
                 self._following[block.passage_id] = after
         self.history: list[dict[str, str]] = []
+        self.last_figure_context: str = ""
         self.student_texts: list[str] = []
         self.pending: dict[str, TutoringAction] = {}
         self.pending_turns: dict[str, dict[str, Any]] = {}
@@ -178,7 +181,7 @@ class GroundedDemoEngine:
                 self.provider, question=self.question, student_text=text,
                 open_gaps=[g.to_dict() for g in state.open_gaps()], math=math, phase=state.phase,
                 last_card=state.last_move, need_read=read is None, need_assessment=need_assessment,
-                max_retries=cfg.max_model_retries)
+                max_retries=cfg.max_model_retries, figure_context=self.last_figure_context)
             calls.extend(judgment.calls)
             trace["judge"] = {"model": judgment.calls[-1].model if judgment.calls else None,
                               "ms": elapsed_ms(started), "attempts": judgment.attempts,
@@ -248,7 +251,15 @@ class GroundedDemoEngine:
         # Course passages, when the reply will teach or answer a question about an idea.
         passages: tuple[RetrievedPassage, ...] = ()
         passages_text = ""
-        if fixed:
+        refers_back = self.last_figure_context and re.search(r"\b(this|that|the|same) (graph|chart|plot|figure)\b", text, re.I)
+        visual_request = not (fixed or evidence.recognition_ref or refers_back) and wants_course_figure(text)
+        visual = build_course_figure(text, self.question.prompt, ()) if visual_request else None
+        if visual:
+            self._no_retrieval(trace, "the student supplied the equation or coordinates for the plot")
+        elif visual_request and cfg.retrieval_enabled:
+            passages, passages_text = self._retrieve("concept", state, evidence, text, trace, for_figure=True)
+            visual = build_course_figure(text, self.question.prompt, passages)
+        elif fixed:
             self._no_retrieval(trace, "this reply is a fixed sentence")
         elif not decision.searches:
             self._no_retrieval(trace, "the student has only posed the problem, so nothing is taught yet"
@@ -261,7 +272,22 @@ class GroundedDemoEngine:
             passages, passages_text = self._retrieve(situation, state, evidence, text, trace)
 
         # The reply
-        if fixed:
+        if visual_request:
+            if visual:
+                figure = visual.figure
+                caption = "Plotted from your input."
+                if visual.passage:
+                    source = visual.passage.passage
+                    caption = f"Plotted from {source.filename}, page {source.page_number}."
+                text_out = (f"{caption} "
+                            f"How does {figure.y_label} change as {figure.x_label} increases? "
+                            "Use two points on the graph to support your interpretation.")
+            else:
+                text_out = ("I need a plottable equation, coordinate pairs, or a two-column table. "
+                            "Enter the data or tell me which section of the lecture notes contains it.")
+            reply = ReplyResult(text_out, move="ask_reason" if visual else "clarify")
+            trace["writer"] = {"course_figure": "shown" if visual else "unavailable"}
+        elif fixed:
             reply = ReplyResult(_FIXED_TEXT[situation], move=situation)
             trace["writer"] = {"model": None, "fixed_text": True}
         else:
@@ -310,6 +336,8 @@ class GroundedDemoEngine:
                 trace["writer"]["passage_attached"] = None
         elif passages and not reply.fallback and reply.move in _STATES_COURSE_CONTENT:
             shown = passages                      # the reply taught from the passages without naming one
+        if visual:
+            shown = (visual.passage,) if visual.passage else ()
         self.last_passages = shown
 
         # Pending turn: nothing below takes effect until the reply is presented.
@@ -330,12 +358,14 @@ class GroundedDemoEngine:
         learner_state = self._learner_state(state, evidence, assessment, reply.move, action_type, decision)
         goal = (f"{situation}: {reply.move}" if fixed else
                 f"{situation}; move chosen by the tutor model: {reply.move}")
+        figure_payload = visual.figure.model_dump(mode="json") if visual else None
         action = TutoringAction(
             record_id=action_id, record_type="TutoringAction", schema_version=SCHEMA_VERSION, created_at=_now(),
             producer=PRODUCER, status="selected", correlation_id=evidence.correlation_id, action_id=action_id,
             session_id=evidence.session_id, question_id=evidence.question_id, turn_id=evidence.turn_id,
             learner_state_id=learner_state.learner_state_id, action_type=action_type, pedagogical_goal=goal,
-            content=MappingProxyType({"format": "markdown", "text": text_out}),
+            content=MappingProxyType({"format": "markdown", "text": text_out,
+                                      **({"figure": figure_payload} if visual else {})}),
             grounding_refs=tuple(item.passage.passage_id for item in shown),
             response_expected=MappingProxyType({"expected_kind": "math_with_explanation", "input_modes": ("text",)}),
             allowed_presentations=("text",),
@@ -354,6 +384,8 @@ class GroundedDemoEngine:
         # passages the student has been shown, so it does not copy them out.
         self.pending_turns[action_id] = {"state": state, "learner_state": learner_state, "trace": trace,
                                          "student_text": text, "reply": text_out, "reply_plain": reply.text}
+        if visual:
+            self.pending_turns[action_id]["figure_context"] = f"{text_out} Displayed data: {json.dumps(figure_payload)}"
         return action
 
     def _language_sample(self, text: str) -> str:
@@ -372,7 +404,7 @@ class GroundedDemoEngine:
         trace["retrieval"] = {"status": "not_run", "skipped": why, "mode": info.mode}
 
     def _retrieve(self, situation: str, state: QuestionState, evidence: StudentEvidence, text: str,
-                  trace: dict[str, Any]) -> tuple[tuple[RetrievedPassage, ...], str]:
+                  trace: dict[str, Any], *, for_figure: bool = False) -> tuple[tuple[RetrievedPassage, ...], str]:
         technique = method_name((getattr(self.question, "correct_approach", None) or {}).get("technique") or "")
         specific = getattr(self.question, "status", None) == "partial"   # the schema was built for this question
         context: dict[str, Any] = {
@@ -407,7 +439,12 @@ class GroundedDemoEngine:
             found = self.retrieval.search(query, top_k=8, concept_ids=self.question.concept_ids, **context)
             topic_words = context.get("topic") or ""
             self._jev_record = None
-            passages, dropped = self._select_passages(found, topic_words)
+            if for_figure:
+                passages = tuple(p for p in found if p.passage.document_type == "lecture_notes"
+                                 and not _LISTING.search(p.passage.text[:120]))
+                dropped = []
+            else:
+                passages, dropped = self._select_passages(found, topic_words)
             jev_found_none = bool(self._jev_record and self._jev_record.get("status") == "ok"
                                   and not any(s["score"] >= COVERED_AT for s in self._jev_record["scores"]))
             if topic_words and (jev_found_none or not any(_names(item.passage, topic_words) for item in passages)):
@@ -553,8 +590,10 @@ class GroundedDemoEngine:
         turn = self.pending_turns.pop(result.action_id)
         self.qstate = turn["state"]
         self.current_state = replace(turn["learner_state"], status="current")
+        if "figure_context" in turn:
+            self.last_figure_context = turn["figure_context"]
         self.history.extend([{"role": "user", "content": turn["student_text"]},
-                             {"role": "assistant", "content": turn.get("reply_plain") or turn["reply"]}])
+                             {"role": "assistant", "content": turn.get("figure_context") or turn.get("reply_plain") or turn["reply"]}])
         self.student_texts.append(turn["student_text"])
         self.delivery_results.append(result)
         trace = turn["trace"]

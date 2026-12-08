@@ -30,6 +30,7 @@
     <button id="activityNav" data-tab="activity" disabled>Activity log</button>
     <button id="assessmentNav" data-tab="assessment" disabled>Assessments</button>
     <button data-tab="provider">Provider settings</button>
+    <button id="classNav" data-tab="classroom" class="hidden">Class activity</button>
     <button disabled>Office Hours <span class="tag">future</span></button>
   </div></aside>
   <main class="main"><header class="top"><h1 id="title">Course sources</h1><span id="apiStatus" class="status">checking</span></header>
@@ -42,13 +43,13 @@
     </div><aside class="panel"><h2>Ingestion behavior</h2><p class="muted">The syllabus supplies course identity and overview. Notes and textbooks supply searchable passages.</p><h3>Preserved for every passage</h3><p class="muted">Document and content version<br>Page number<br>Normalized line range<br>Heading and passage ID</p><h3>Publication rule</h3><p class="muted">A course needs one identified syllabus and at least one notes or textbook source.</p></aside></div>
     </section>
 
-    <section id="chat" class="view"><div class="chat-wrap"><div id="startPanel" class="panel"><h2>Start a grounded tutoring session</h2><div class="field"><label>Published course</label><select id="courseSelect"><option value="">Upload course sources first</option></select></div><div class="field"><label>Question or request</label><textarea id="initialQuestion" placeholder="What would you like help with? Use $x^2$ for math and `code` for code."></textarea></div><label class="check"><input id="diagnosticToggle" type="checkbox">Save detailed backend diagnostics for this session</label><button id="startButton" class="primary">Start tutoring</button><div id="startProgressWrap" class="progress-wrap hidden"><progress id="startProgress" max="100" value="0"></progress><span id="startProgressText"></span></div><p id="startResult" class="muted"></p></div>
-      <div id="chatPanel" class="hidden"><div id="chatMessages" class="chat" aria-label="Conversation; drop a handwritten image or PDF here"></div><form id="chatForm" class="composer"><div class="attach-wrap"><button id="handwritingButton" class="attach" type="button" title="Attach handwritten work" aria-label="Attach handwritten work" aria-expanded="false">+</button><div id="attachMenu" class="attach-menu hidden"><button id="cameraButton" type="button">Take a photo</button><button id="fileButton" type="button">Choose image or PDF</button></div></div><input id="handwritingCamera" class="hidden" type="file" accept="image/*" capture="environment"><input id="handwritingFile" class="hidden" type="file" accept="image/png,image/jpeg,image/webp,application/pdf"><textarea id="chatInput" placeholder="Reply, paste, or drop handwritten work… Use $equation$ or $$display equation$$ for math and `code` for code." required></textarea><button id="micButton" class="attach mic-btn hidden" type="button" title="Voice input" aria-label="Voice input">🎤</button><button id="sendButton" class="primary">Send</button></form><div id="turnProgressWrap" class="progress-wrap composer-progress hidden"><progress id="turnProgress" max="100" value="0"></progress><span id="turnProgressText" role="status" aria-live="polite"></span></div><p class="muted">Drop an image/PDF anywhere in the conversation, or use +. On mobile, choose Take a photo.</p><div id="handwritingReview" class="panel hidden"><h2>Confirm handwriting transcription</h2><p class="muted">Edit the extracted LaTeX below. The preview updates without changing the preserved original upload.</p><div id="handwritingProgressWrap" class="progress-wrap hidden"><progress id="handwritingProgress" max="100" value="0"></progress><span id="handwritingProgressText"></span></div><div class="field"><label for="recognizedContent">Recognized work / editable LaTeX</label><textarea id="recognizedContent"></textarea></div><div class="field"><label>Rendered preview</label><div id="recognizedPreview" class="latex-preview" aria-live="polite"></div></div><div id="ambiguityFields"></div><button id="confirmHandwriting" class="primary" type="button">Confirm and continue</button><p id="handwritingResult" class="muted"></p></div></div></div>
+    <section id="chat" class="view"><div class="chat-wrap"><div id="startPanel" class="panel"><h2>Start a grounded tutoring session</h2><div class="field"><label>Published course</label><select id="courseSelect"><option value="">Upload course sources first</option></select></div><div class="field"><label>Question or request</label><textarea id="initialQuestion" placeholder="What would you like help with? Use $x^2$ for math and `code` for code."></textarea></div><label class="check"><input id="diagnosticToggle" type="checkbox">Save detailed backend diagnostics for this session</label><button id="startButton" class="primary">Start tutoring</button> <button type="button" class="secondary" id="startPlot" title="Plot the equation, data or course topic entered above">Plot in chat</button><div id="startProgressWrap" class="progress-wrap hidden"><progress id="startProgress" max="100" value="0"></progress><span id="startProgressText"></span></div><p id="startResult" class="muted"></p></div>
+      <div id="chatPanel" class="hidden"><div id="chatMessages" class="chat" aria-label="Conversation; drop a handwritten image or PDF here"></div><form id="chatForm" class="composer"><div class="attach-wrap"><button id="handwritingButton" class="attach" type="button" title="Attach handwritten work or a course figure" aria-label="Attach handwritten work or a course figure" aria-expanded="false">+</button><div id="attachMenu" class="attach-menu hidden"><button id="cameraButton" type="button">Take a photo</button><button id="fileButton" type="button">Choose image or PDF</button></div></div><input id="handwritingCamera" class="hidden" type="file" accept="image/*" capture="environment"><input id="handwritingFile" class="hidden" type="file" accept="image/png,image/jpeg,image/webp,application/pdf"><textarea id="chatInput" placeholder="Reply, paste, or drop handwritten work… Use $equation$ or $$display equation$$ for math and `code` for code." required></textarea><button id="micButton" class="attach mic-btn hidden" type="button" title="Voice input" aria-label="Voice input">🎤</button><button id="plotDraft" type="button" class="secondary" title="Plot the equation, data or course topic in your message">Plot</button><button id="sendButton" class="primary">Send</button></form><div id="turnProgressWrap" class="progress-wrap composer-progress hidden"><progress id="turnProgress" max="100" value="0"></progress><span id="turnProgressText" role="status" aria-live="polite"></span></div><p class="muted">Drop an image/PDF anywhere in the conversation, or use +. On mobile, choose Take a photo.</p><div id="handwritingReview" class="panel hidden"><h2>Confirm the recognized work</h2><p class="muted">Check the extracted notation, axis labels and observations below. The preview updates without changing the preserved original upload.</p><div id="handwritingProgressWrap" class="progress-wrap hidden"><progress id="handwritingProgress" max="100" value="0"></progress><span id="handwritingProgressText"></span></div><div class="field"><label for="recognizedContent">Recognized work / editable LaTeX</label><textarea id="recognizedContent"></textarea></div><div class="field"><label>Rendered preview</label><div id="recognizedPreview" class="latex-preview" aria-live="polite"></div></div><div id="ambiguityFields"></div><button id="confirmHandwriting" class="primary" type="button">Confirm and continue</button><p id="handwritingResult" class="muted"></p></div></div></div>
     </section>
 
     <section id="assessment" class="view"><div class="grid"><div>
       <div id="assessmentStartPanel" class="panel"><h2>Start an adaptive course assessment</h2><p class="muted">Questions are generated from Course Context and supported lecture-note/textbook passages. Lecture notes take priority. One question is active at a time.</p><div class="field"><label>Published course</label><select id="assessmentCourseSelect"><option value="">Upload course sources first</option></select></div><p id="assessmentBankStatus" class="muted" role="status">Select a course to check its question bank.</p><button id="generateAssessmentBankButton" class="secondary hidden" type="button">Generate or retry question bank</button><div id="assessmentTopicWrap" class="hidden"><div class="field"><label>Topics to study</label><label class="check"><input type="checkbox" id="topicSelectAll" checked><strong>Select all / Test on everything</strong></label><div class="chapter-range"><div class="field"><label for="assessmentChapterFrom">From chapter</label><select id="assessmentChapterFrom"></select></div><div class="chapter-range-arrow" aria-hidden="true">→</div><div class="field"><label for="assessmentChapterTo">To chapter</label><select id="assessmentChapterTo"></select></div></div><p id="assessmentChapterSummary" class="muted">Select a chapter range to test only those sections.</p><div id="assessmentTopicTree"></div></div></div><div class="field"><label for="assessmentStudentId">Anonymous student ID</label><input id="assessmentStudentId" minlength="7" maxlength="80" pattern="^(student|anon)-[A-Za-z0-9_.\-]{2,72}$" autocomplete="off" required><span class="muted">A random ID is created in this browser. Keep it to continue progress on another device; do not enter a name or email.</span></div><div class="field"><label>Starting difficulty</label><select id="assessmentDifficulty"><option value="1">1 — foundation</option><option value="2" selected>2 — introductory</option><option value="3">3 — intermediate</option><option value="4">4 — advanced</option><option value="5">5 — challenge</option></select></div><label class="check"><input id="assessmentDiagnostic" type="checkbox">Save detailed backend diagnostics</label><button id="startAssessmentButton" class="primary" disabled>Start course assessment</button><div id="assessmentProgressWrap" class="progress-wrap hidden"><progress id="assessmentProgress" max="100" value="0"></progress><span id="assessmentProgressText"></span></div><p id="assessmentStartResult" class="muted"></p></div>
-      <div id="assessmentQuestionPanel" class="panel hidden"><div class="row"><h2 id="assessmentQuestionLabel">Question</h2><span id="assessmentDifficultyLabel" class="status"></span></div><p id="assessmentQuestionProgress" class="muted"></p><div id="assessmentPrompt" class="latex-preview"></div><div id="assessmentChoices"></div><form id="assessmentResponseForm"><div class="field"><label for="assessmentResponse">Your response</label><textarea id="assessmentResponse" placeholder="Enter an option, true/false, or an explanation using $...$ for math." required></textarea></div><div class="row"><button id="submitAssessmentResponse" class="primary">Submit response</button><button id="endAssessmentButton" class="secondary" type="button">End assessment</button></div></form>
+      <div id="assessmentQuestionPanel" class="panel hidden"><div class="row"><h2 id="assessmentQuestionLabel">Question</h2><span id="assessmentDifficultyLabel" class="status"></span></div><p id="assessmentQuestionProgress" class="muted"></p><div id="assessmentPrompt" class="latex-preview"></div><div id="assessmentFigure"></div><div id="assessmentChoices"></div><form id="assessmentResponseForm"><div class="field"><label for="assessmentResponse">Your response</label><textarea id="assessmentResponse" placeholder="Enter an option, true/false, or an explanation using $...$ for math." required></textarea></div><div class="row"><button id="submitAssessmentResponse" class="primary">Submit response</button><button id="endAssessmentButton" class="secondary" type="button">End assessment</button></div></form>
         <progress id="assessmentAnswerPending" class="hidden" aria-label="Checking your answer"></progress>
         <p id="assessmentResponseResult" class="muted" role="status" aria-live="polite"></p>
         <button id="checkAssessmentAnswer" class="secondary hidden" type="button">Check saved question</button>
@@ -65,10 +66,20 @@
     <section id="provider" class="view"><div class="grid"><div class="panel"><h2>Model provider</h2><p class="muted">Select an OpenAI-compatible provider and an exact model/version identifier. Secrets remain in <code>.env</code>.</p><form id="providerForm"><div class="provider-model-row"><div class="field"><label>Provider</label><select id="providerName"></select></div><div class="field"><label>Model / version</label><input id="providerModel" list="providerModels" placeholder="Test provider to load models"><datalist id="providerModels"></datalist></div></div><div class="field"><label>OpenAI-compatible base URL</label><input id="providerBaseUrl" placeholder="Filled from provider profile"></div><div class="row"><div class="field"><label>Input USD / 1M tokens</label><input id="inputPrice" type="number" min="0" step="any"></div><div class="field"><label>Output USD / 1M tokens</label><input id="outputPrice" type="number" min="0" step="any"></div></div><div class="field"><label>Handwriting vision model / version</label><input id="handwritingModel"></div><button class="secondary" type="submit">Apply runtime settings</button></form><div id="providerProgressWrap" class="progress-wrap provider-progress hidden"><progress id="providerProgress" max="100" value="0"></progress><span id="providerProgressText"></span></div><div id="providerInfo"></div><button id="testProvider" class="primary">Test provider and load models</button><p id="providerResult" class="muted"></p></div><aside class="panel"><h2>Keys stay in <code>.env</code></h2><pre>OPENAI_API_KEY=...
 OPENROUTER_API_KEY=...
 DEEPSEEK_API_KEY=...</pre><p class="muted">Ollama runs locally without a key. Restart the backend after changing <code>.env</code>. Other settings apply from this page.</p></aside></div></section>
+    <section id="classroom" class="view"><div class="panel">
+      <h2>Class activity</h2>
+      <label>Published course <select id="classCourse"></select></label>
+      <button id="openClass" class="primary">Create quiz activity</button>
+      <p id="classMessage" role="status"></p><div id="classJoin"></div><div id="classResults"></div>
+    </div></section>
+    <label class="panel" id="professorSetting"><input type="checkbox" id="professorMode"> Professor mode</label>
+    <script defer src="/static/class-tools.js"></script>
   </main>
 </div><script>
-const state={courses:[],sessionId:null,assessmentId:null,assessmentCourseId:null,providers:[],assessmentTopics:null,selectedConceptIds:null,tutoringAssessmentStarted:false};const $=s=>document.querySelector(s);const esc=s=>String(s??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
+const state={courses:[],sessionId:null,tutoringCourseId:null,assessmentId:null,assessmentCourseId:null,providers:[],assessmentTopics:null,selectedConceptIds:null,tutoringAssessmentStarted:false};const $=s=>document.querySelector(s);const esc=s=>String(s??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
 let assessmentView=0,bankPollTimer,quizSubmitted=false,cohortRequest=0;
+const joinId = new URLSearchParams(location.search).get('class');
+const assessmentStorageKey = joinId ? 'digitalProfessorAssessmentId.' + joinId : 'digitalProfessorAssessmentId';
 let pendingAnswer=null,answerRevision=0;
 let coverageRefreshTimer,coverageRevision=0;
 function topicScopedMode(){const w=$('#assessmentTopicWrap');const s=$('#topicSelectAll');return !!(w&&!w.classList.contains('hidden')&&s&&!s.checked)}
@@ -112,7 +123,6 @@ async function loadCourses(){state.courses=await api('/api/courses');$('#courseL
 async function renameCourse(courseId){const input=document.querySelector(`[data-course-name="${courseId}"]`);const course_name=input.value.trim();if(!course_name)return;try{await api(`/api/courses/${courseId}`,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({course_name})});await loadCourses()}catch(err){input.insertAdjacentHTML('afterend',message(err.message,'error'))}}
 $('#syllabusForm').onsubmit=async e=>{e.preventDefault();const file=$('#syllabusFile').files[0];if(!file)return;const progress=startProgress('syllabus',['Preserving syllabus…','Uploading syllabus…','Checking file…']);const body=new FormData();body.append('file',file);try{const out=await api('/api/course-setup/syllabus',{method:'POST',body});finishProgress(progress,'Syllabus uploaded.');$('#syllabusResult').innerHTML=message(`${out.filename} received.`,'success');await loadStatus()}catch(err){finishProgress(progress,'Upload failed.',false);$('#syllabusResult').innerHTML=message(err.message,'error')}};
 $('#notesForm').onsubmit=async e=>{e.preventDefault();const files=$('#notesFiles').files;if(!files.length)return;const progress=startProgress('notes',['Preserving notes…','Uploading files…','Checking files…']);const body=new FormData();[...files].forEach(file=>body.append('files',file));try{const out=await api('/api/course-setup/notes',{method:'POST',body});finishProgress(progress,`${out.files.length} source(s) uploaded.`);$('#notesResult').innerHTML=message(`${out.files.length} notes source(s) received.`,'success');await loadStatus()}catch(err){finishProgress(progress,'Upload failed.',false);$('#notesResult').innerHTML=message(err.message,'error')}};
-async function prepareCourse(confirmMismatch=false){const button=$('#prepareButton'),confirmButton=$('#confirmMismatchButton');button.disabled=true;confirmButton.disabled=true;const progress=startProgress('course',['Validating course identity…','Extracting pages and lines…','Chunking course material…','Building retrieval index…']);$('#uploadResult').textContent='Preparing course…';try{const query=confirmMismatch?'?confirm_course_mismatch=true':'';const c=await api(`/api/course-setup/publish${query}`,{method:'POST'});finishProgress(progress,'Course ready for queries.');$('#consistencyOverride').classList.add('hidden');$('#uploadResult').innerHTML=message(`${c.course_name} is ready. ${c.documents.length} source(s) were indexed.`,'success');await loadCourses();await loadStatus();$('#courseSelect').value=c.course_id;if(c.course_context_status==='review_required'){$('#chatNav').disabled=true;await showCCReviewStep(c.course_id)}else{switchTab('chat')}}catch(err){finishProgress(progress,'Course preparation paused.',false);if(err.status===409&&err.detail?.code==='course_mismatch_confirmation_required'){const conflicts=err.detail.conflicts||[];$('#consistencyOverrideText').textContent=`${err.detail.message} ${conflicts.join(' ')}`;$('#consistencyOverride').classList.remove('hidden');$('#uploadResult').innerHTML=message('Review the course mismatch before continuing.','error')}else{$('#uploadResult').innerHTML=message(err.message,'error')}}finally{button.disabled=false;confirmButton.disabled=false}}
 
 async function loadStatus(){try{const s=await api('/api/status');$('#apiStatus').textContent=s.ready_for_query?'ready for query':'course setup required';$('#chatNav').disabled=!s.ready_for_query;$('#assessmentNav').disabled=!s.ready_for_query;const p=s.provider;$('#providerName').value=p.name;$('#providerModel').value=p.model;$('#providerBaseUrl').value=p.base_url||'';$('#inputPrice').value=p.input_cost_per_million??'';$('#outputPrice').value=p.output_cost_per_million??'';$('#handwritingModel').value=p.handwriting_model;$('#providerInfo').innerHTML=`<p class="muted">Key variable: ${esc(p.api_key_env)}<br>Key configured: ${p.key_configured?'yes':'no'}${p.requires_api_key?'':' (not required)'}</p>`;return s}catch(e){$('#apiStatus').textContent='offline';$('#apiStatus').classList.add('error')}}
 function effectiveAssessmentBankStatus(course){const status=(course.assessment_question_bank||{}).status||'not_generated';if(course.course_context_status==='review_required')return 'awaiting_course_context_review';return status==='awaiting_course_context_review'&&['reviewed','validated'].includes(course.course_context_status)?'awaiting_bank_status':status}
@@ -151,7 +161,7 @@ async function prepareCourse(confirmMismatch=false){
     const reviewRequired=c.course_context_status==='review_required';
     finishProgress(progress,'Course ready.',!reviewRequired);
     $('#consistencyOverride').classList.add('hidden');
-    $('#uploadResult').innerHTML=message(`${c.course_name} is ready. ${c.documents.length} source(s) indexed. Select topics in Assessments to generate questions.`,reviewRequired?'muted':'success');
+    $('#uploadResult').innerHTML=message(`${c.documents.length} source(s) indexed for ${c.course_name}. ${reviewRequired?'Review Course Context to continue.':'Ready for tutoring.'}`,reviewRequired?'muted':'success');
     await loadCourses();
     await loadStatus();
     $('#courseSelect').value=c.course_id;
@@ -159,7 +169,7 @@ async function prepareCourse(confirmMismatch=false){
       $('#chatNav').disabled=true;
       await showCCReviewStep(c.course_id);
     }else{
-      await openAssessmentForCourse(c.course_id);
+      openTutoringForCourse(c.course_id);
     }
   }catch(err){
     finishProgress(progress,'Course preparation paused.',false);
@@ -451,9 +461,9 @@ function assessmentQuestionSpeech(question,questionNumber=0,questionLimit=0){
   const choices=(question?.choices||[]).map(choice=>`${choice.choice_id}: ${toTavusSpeech(choice.content_latex)}`).join('. ');
   return `${progress}${prompt}${choices?` ${choices}`:''}`.trim();
 }
-function bubble(text,kind){const el=document.createElement('div');el.className='bubble '+kind;const content=document.createElement('span');renderRichText(content,text);el.appendChild(content);$('#chatMessages').appendChild(el);$('#chatMessages').scrollTop=$('#chatMessages').scrollHeight;return el}
+function bubble(text,kind,figure=null){const el=document.createElement('div');el.className='bubble '+kind;const content=document.createElement('span');renderRichText(content,text);el.appendChild(content);if(figure){const host=document.createElement('div');host.className='chat-figure';host.questionFigure=figure;el.append(host);window.renderQuestionFigure?.(host,figure)}$('#chatMessages').appendChild(el);$('#chatMessages').scrollTop=$('#chatMessages').scrollHeight;return el}
 function typingBubble(){const el=document.createElement('div');el.className='bubble assistant typing';el.setAttribute('aria-label','Digital Professor is typing');el.innerHTML='<i></i><i></i><i></i>';$('#chatMessages').appendChild(el);$('#chatMessages').scrollTop=$('#chatMessages').scrollHeight;return el}
-async function assistantBubble(text){bubble(text,'assistant')}
+async function assistantBubble(text,figure){bubble(text,'assistant',figure)}
 async function transitionTutoringToAssessment(out){
   if(!out?.tutoring_completed||state.tutoringAssessmentStarted||state.assessmentId)return;
   state.tutoringAssessmentStarted=true;
@@ -481,7 +491,7 @@ async function requestTutoringTurn(text){
   localStorage.removeItem('digitalProfessorSessionId');
   state.sessionId=null;
   const restarted=await api('/api/sessions',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({course_id,question:text,diagnostic_logging:$('#diagnosticToggle').checked})});
-  state.sessionId=restarted.session_id;
+  state.sessionId=restarted.session_id;state.tutoringCourseId=course_id;
   localStorage.setItem('digitalProfessorSessionId',restarted.session_id);
   $('#chatNav').disabled=false;$('#activityNav').disabled=false;$('#startPanel').classList.add('hidden');$('#chatPanel').classList.remove('hidden');
   return postTurn();
@@ -508,10 +518,10 @@ async function sendTurn(text,{showStudent=true}={}){
       return;
     }
     typing.remove();finishProgress(progress,'Response received.');
-    await assistantBubble(out.message);
+    await assistantBubble(out.message,out.figure);
     try{await speakForTavus(out.message)}
     catch(error){reportTutoringWarning('Voice playback is unavailable',error)}
-    try{await loadActivity()}
+    try{await loadActivity(true)}
     catch(error){reportTutoringWarning('Activity could not refresh; reopen Activity log to check it',error)}
     try{await window.digitalProfessorTavus?.refreshTutoringSession?.(300)}
     catch(error){reportTutoringWarning('The shared transcript could not refresh; reload to check it',error)}
@@ -525,7 +535,16 @@ async function sendTurn(text,{showStudent=true}={}){
     clearInterval(progress.timer);typing.remove();$('#sendButton').disabled=false;
   }
 }
-$('#startButton').onclick=async()=>{const course_id=$('#courseSelect').value,question=$('#initialQuestion').value.trim();if(!course_id||!question){$('#startResult').textContent='Select a course and enter a question.';return}$('#startButton').disabled=true;$('#startResult').textContent='';const progress=startProgress('start',['Analysing question…','Matching course concepts…','Building question schema…','Starting session…']);try{const out=await api('/api/sessions',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({course_id,question,diagnostic_logging:$('#diagnosticToggle').checked})});finishProgress(progress,'Session ready.');state.sessionId=out.session_id;localStorage.setItem('digitalProfessorSessionId',out.session_id);$('#activityNav').disabled=false;$('#startPanel').classList.add('hidden');$('#chatPanel').classList.remove('hidden');await sendTurn(question)}catch(err){finishProgress(progress,'Session failed.',false);$('#startResult').innerHTML=message(err.message,'error');$('#startButton').disabled=false}};
+$('#startButton').onclick=async()=>{const course_id=$('#courseSelect').value,question=$('#initialQuestion').value.trim();if(!course_id||!question){$('#startResult').textContent='Select a course and enter a question.';return}$('#startButton').disabled=true;$('#startResult').textContent='';const progress=startProgress('start',['Analysing question…','Matching course concepts…','Building question schema…','Starting session…']);try{const out=await api('/api/sessions',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({course_id,question,diagnostic_logging:$('#diagnosticToggle').checked})});finishProgress(progress,'Session ready.');state.sessionId=out.session_id;state.tutoringCourseId=course_id;localStorage.setItem('digitalProfessorSessionId',out.session_id);$('#activityNav').disabled=false;$('#startPanel').classList.add('hidden');$('#chatPanel').classList.remove('hidden');await sendTurn(question)}catch(err){finishProgress(progress,'Session failed.',false);$('#startResult').innerHTML=message(err.message,'error');$('#startButton').disabled=false}};
+function plotDraft(input, submit){
+  if(submit.disabled)return;
+  const draft=input.value.trim();
+  if(!draft){input.setCustomValidity('Enter an equation, coordinate pairs or a topic from the notes to plot.');input.reportValidity();input.setCustomValidity('');input.focus();return}
+  if(!/^(?:plot|graph|draw|show|create|generate)\b/i.test(draft))input.value='Plot '+draft;
+  submit.click();
+}
+$('#startPlot').onclick=()=>plotDraft($('#initialQuestion'),$('#startButton'));
+$('#plotDraft').onclick=()=>plotDraft($('#chatInput'),$('#sendButton'));
 $('#chatForm').onsubmit=async e=>{e.preventDefault();const input=$('#chatInput'),draft=input.value,text=draft.trim();if(!text||$('#sendButton').disabled)return;const out=await sendTurn(text);if(out&&input.value===draft)input.value=''};
 (function(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;const btn=$('#micButton');if(!SR||!btn)return;btn.classList.remove('hidden');let rec=null,active=false;btn.onclick=()=>{if(active){rec.stop();return}rec=new SR();rec.continuous=true;rec.interimResults=true;rec.lang='en-US';const base=$('#chatInput').value;let final='';rec.onresult=e=>{let interim='';for(let i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)final+=e.results[i][0].transcript+' ';else interim+=e.results[i][0].transcript}const sep=base&&(final||interim)?' ':'';$('#chatInput').value=base+sep+final+interim};rec.onend=()=>{active=false;btn.classList.remove('recording');btn.title='Voice input';const sep=base&&final?' ':'';$('#chatInput').value=(base+sep+final).trim()};rec.onerror=e=>{active=false;btn.classList.remove('recording');btn.title='Voice input';if(e.error!=='aborted'&&e.error!=='no-speech')console.warn('Speech recognition error:',e.error)};rec.start();active=true;btn.classList.add('recording');btn.title='Stop recording'}})();
 function providerPayload(){const numberOrNull=value=>value===''?null:Number(value);return{provider:$('#providerName').value,model:$('#providerModel').value,base_url:$('#providerBaseUrl').value||null,input_cost_per_million:numberOrNull($('#inputPrice').value),output_cost_per_million:numberOrNull($('#outputPrice').value),handwriting_model:$('#handwritingModel').value}}
@@ -537,14 +556,14 @@ function activityValue(parent,label,value){const dt=document.createElement('dt')
 
 
 function renderLearnerStateSummary(ls,card){if(!ls)return;const dx=ls.last_diagnosis;const open=ls.open_gaps||[];const closed=ls.closed_gaps||[];if(!dx&&!open.length&&!closed.length)return;const badgeCls=dx==='CORRECT'?'conf-high':(!dx||dx==='UNCLEAR')?'conf-low':'conf-medium';const parts=[];if(ls.phase)parts.push(`phase: ${ls.phase}`);parts.push(`${open.length} open · ${closed.length} closed`);let body='';if(open.length){body+='<div class="ls-gaps-label">Open gaps</div>';body+=open.map(g=>`<div class="ls-gap ls-gap-open"><span class="ls-gap-slot">${esc(g.target_slot)}</span><span class="ls-gap-req">${esc(g.requirement)}</span><span class="conf-badge ${g.status==='partial'?'conf-medium':'conf-low'}">${esc(g.status)}</span></div>`).join('')}if(closed.length){body+='<div class="ls-gaps-label">Closed gaps</div>';body+=closed.map(g=>`<div class="ls-gap ls-gap-closed"><span class="ls-gap-slot">${esc(g.target_slot)}</span><span class="ls-gap-req">${esc(g.requirement)}</span><span class="conf-badge conf-high">closed</span></div>`).join('')}if(ls.diagnostic_hypotheses&&ls.diagnostic_hypotheses.length){const h=ls.diagnostic_hypotheses[0];if(h.summary)body+=`<div class="ls-gaps-label">Assessment</div><div class="ls-gap">${esc(h.summary)}</div>`}card.insertAdjacentHTML('beforeend',`<div class="review-item dn-group ls-group" style="margin-top:10px"><button type="button" class="dn-summary" onclick="toggleDN(this)" aria-expanded="false"><div><div class="review-field-name">Learner State <span class="conf-badge ${esc(badgeCls)}">${esc(dx||'pending')}</span></div><div class="review-loc">${esc(parts.join(' · '))}</div></div><span class="dn-chevron">▼</span></button><div class="dn-body hidden">${body||'<div class="ls-gap" style="color:var(--muted)">No gap data yet.</div>'}</div></div>`)}
-async function loadActivity(){if(!state.sessionId)return;try{const out=await api(`/api/sessions/${state.sessionId}/activity`);const list=$('#activityList');list.textContent='';if(!out.turns||!out.turns.length){list.innerHTML='<p class="muted">No completed turns yet.</p>';return}out.turns.slice().reverse().forEach(turn=>{const card=document.createElement('article');card.className='activity-card';const header=document.createElement('header');header.innerHTML=`<strong>${esc(turn.turn_id)}</strong><span>${esc(turn.modality||'input')}</span>`;const dl=document.createElement('dl');activityValue(dl,'Preserved input',turn.input);if(turn.recognized_input!==turn.input)activityValue(dl,'Recognized as',turn.recognized_input);const d=turn.decision_summary||{};activityValue(dl,'Decision',`${d.action_type||'unknown'} · phase ${d.phase||'unknown'} · help ${d.help_level??'unknown'} · ${d.grounding_status||'unknown'}`);activityValue(dl,'Output',turn.output);card.append(header,dl);renderLearnerStateSummary(turn.learner_state,card);list.appendChild(card)})}catch(err){$('#activityList').innerHTML=message(err.message,'error')}}
 
-async function loadActivity(){const list=$('#activityList');list.textContent='';let count=0;try{if(state.sessionId){const out=await api(`/api/sessions/${state.sessionId}/activity`);out.turns.slice().reverse().forEach(turn=>{count+=1;const card=document.createElement('article');card.className='activity-card';const header=document.createElement('header');header.innerHTML=`<strong>${esc(turn.turn_id)}</strong><span>${esc(turn.modality||'input')}</span>`;const dl=document.createElement('dl');activityValue(dl,'Preserved input',turn.input);if(turn.recognized_input!==turn.input)activityValue(dl,'Recognized as',turn.recognized_input);const d=turn.decision_summary||{};activityValue(dl,'Decision',`${d.action_type||'unknown'} · phase ${d.phase||'unknown'} · help ${d.help_level??'unknown'} · ${d.grounding_status||'unknown'}`);activityValue(dl,'Output',turn.output);card.append(header,dl);list.appendChild(card)})}if(state.assessmentId){const out=await api(`/api/assessments/${state.assessmentId}/activity`);out.events.slice().reverse().forEach(event=>{count+=1;const card=document.createElement('article');card.className='activity-card';const header=document.createElement('header');header.innerHTML=`<strong>${esc(event.event.replaceAll('_',' '))}</strong><span>assessment</span>`;const dl=document.createElement('dl'),details=event.details||{};if(details.question?.prompt_latex)activityValue(dl,'Question',details.question.prompt_latex);if(details.preserved_input)activityValue(dl,'Response',details.preserved_input);if(details.evaluation){activityValue(dl,'Score',details.evaluation.correctness_score);activityValue(dl,'Feedback',details.evaluation.feedback_latex);}if(details.rating)activityValue(dl,'Rating',details.rating.perceived_difficulty);if(details.decision)activityValue(dl,'Adaptation',`${details.decision.previous_level} → ${details.decision.next_level}: ${details.decision.rationale}`);card.append(header,dl);list.appendChild(card)})}if(!count)list.innerHTML='<p class="muted">No completed tutoring or assessment activity yet.</p>'}catch(err){list.innerHTML=message(err.message,'error')}}
+
+async function loadActivity(propagate=false){const list=$('#activityList');list.textContent='';let count=0;try{if(state.sessionId){const out=await api(`/api/sessions/${state.sessionId}/activity`);out.turns.slice().reverse().forEach(turn=>{count+=1;const card=document.createElement('article');card.className='activity-card';const header=document.createElement('header');header.innerHTML=`<strong>${esc(turn.turn_id)}</strong><span>${esc(turn.modality||'input')}</span>`;const dl=document.createElement('dl');activityValue(dl,'Preserved input',turn.input);if(turn.recognized_input!==turn.input)activityValue(dl,'Recognized as',turn.recognized_input);const d=turn.decision_summary||{};activityValue(dl,'Decision',`${d.action_type||'unknown'} · phase ${d.phase||'unknown'} · help ${d.help_level??'unknown'} · ${d.grounding_status||'unknown'}`);activityValue(dl,'Output',turn.output);card.append(header,dl);renderLearnerStateSummary(turn.learner_state,card);list.appendChild(card)})}if(state.assessmentId){const out=await api(`/api/assessments/${state.assessmentId}/activity`);out.events.slice().reverse().forEach(event=>{count+=1;const card=document.createElement('article');card.className='activity-card';const header=document.createElement('header');header.innerHTML=`<strong>${esc(event.event.replaceAll('_',' '))}</strong><span>assessment</span>`;const dl=document.createElement('dl'),details=event.details||{};if(details.question?.prompt_latex)activityValue(dl,'Question',details.question.prompt_latex);if(details.preserved_input)activityValue(dl,'Response',details.preserved_input);if(details.evaluation){activityValue(dl,'Score',details.evaluation.correctness_score);activityValue(dl,'Feedback',details.evaluation.feedback_latex);}if(details.rating)activityValue(dl,'Rating',details.rating.perceived_difficulty);if(details.decision)activityValue(dl,'Adaptation',`${details.decision.previous_level} → ${details.decision.next_level}: ${details.decision.rationale}`);card.append(header,dl);list.appendChild(card)})}if(!count)list.innerHTML='<p class="muted">No completed tutoring or assessment activity yet.</p>'}catch(err){list.innerHTML=message(err.message,'error');if(propagate===true)throw err}}
 $('#refreshActivity').onclick=loadActivity;
-async function restoreSession(){const id=localStorage.getItem('digitalProfessorSessionId');if(!id)return;try{const saved=await api(`/api/sessions/${id}`);state.sessionId=id;$('#chatNav').disabled=false;$('#activityNav').disabled=false;$('#startPanel').classList.add('hidden');$('#chatPanel').classList.remove('hidden');$('#chatMessages').innerHTML='';saved.transcript.forEach(item=>bubble(item.content,item.role==='student'?'student':'assistant'));await loadActivity()}catch{localStorage.removeItem('digitalProfessorSessionId')}}
+async function restoreSession(){const id=localStorage.getItem('digitalProfessorSessionId');if(!id)return;try{const saved=await api(`/api/sessions/${id}`);state.sessionId=id;state.tutoringCourseId=saved.course_id;$('#courseSelect').value=saved.course_id;$('#chatNav').disabled=false;$('#activityNav').disabled=false;$('#startPanel').classList.add('hidden');$('#chatPanel').classList.remove('hidden');$('#chatMessages').innerHTML='';saved.transcript.forEach(item=>bubble(item.content,item.role==='student'?'student':'assistant',item.figure));await loadActivity()}catch{localStorage.removeItem('digitalProfessorSessionId')}}
 let pendingRecognition=null;const supportedHandwriting=file=>file&&(file.type.startsWith('image/')||file.type==='application/pdf'||/\.(png|jpe?g|webp|pdf)$/i.test(file.name));function updateRecognizedPreview(){renderRichText($('#recognizedPreview'),$('#recognizedContent').value||'Enter or edit LaTeX to preview it here.')}$('#recognizedContent').addEventListener('input',updateRecognizedPreview);$('#handwritingButton').onclick=()=>{const menu=$('#attachMenu');menu.classList.toggle('hidden');$('#handwritingButton').setAttribute('aria-expanded',String(!menu.classList.contains('hidden')))};$('#cameraButton').onclick=()=>{$('#attachMenu').classList.add('hidden');$('#handwritingCamera').click()};$('#fileButton').onclick=()=>{$('#attachMenu').classList.add('hidden');$('#handwritingFile').click()};async function ingestHandwriting(file){if(!file)return;if(!state.sessionId){$('#startResult').innerHTML=message('Start a tutoring session before adding handwritten work.','error');return}if(!supportedHandwriting(file)){await assistantBubble('That attachment is not supported. Drop a PNG, JPEG, WebP, or PDF.');return}const progress=startProgress('handwriting',['Preserving original image…','Uploading handwriting…','Rendering pages…','Recognizing notation…','Checking ambiguities…']);const body=new FormData();body.append('file',file);$('#handwritingResult').textContent='Processing handwritten work…';$('#handwritingReview').classList.remove('hidden');$('#handwritingReview').scrollIntoView({behavior:'smooth',block:'start'});try{pendingRecognition=await api(`/api/sessions/${state.sessionId}/handwriting/recognitions`,{method:'POST',body});finishProgress(progress,'Recognition ready for confirmation.');$('#recognizedContent').value=pendingRecognition.recognized_content;updateRecognizedPreview();$('#ambiguityFields').innerHTML=pendingRecognition.ambiguities.filter(a=>a.meaning_may_change).map(a=>`<div class="field"><label>${esc(a.description||a.region)} (${esc(a.raw_value)})</label><input data-ambiguity="${esc(a.ambiguity_id)}" placeholder="Confirmed symbol or expression"></div>`).join('');$('#handwritingResult').textContent='Recognition is ready. Confirm it before tutoring continues.';$('#handwritingReview').scrollIntoView({behavior:'smooth',block:'start'})}catch(err){finishProgress(progress,'Handwriting processing failed.',false);$('#handwritingResult').innerHTML=message(err.message,'error')}}$('#handwritingFile').onchange=()=>ingestHandwriting($('#handwritingFile').files[0]);$('#handwritingCamera').onchange=()=>ingestHandwriting($('#handwritingCamera').files[0]);
 const dropTargets=[$('#chatPanel')];let dragDepth=0;dropTargets.forEach(target=>{target.addEventListener('dragenter',event=>{if([...event.dataTransfer.items].some(item=>item.kind==='file')){event.preventDefault();dragDepth+=1;target.classList.add('drop-active')}});target.addEventListener('dragover',event=>{if([...event.dataTransfer.items].some(item=>item.kind==='file')){event.preventDefault();event.dataTransfer.dropEffect='copy'}});target.addEventListener('dragleave',()=>{dragDepth=Math.max(0,dragDepth-1);if(!dragDepth)dropTargets.forEach(item=>item.classList.remove('drop-active'))});target.addEventListener('drop',event=>{event.preventDefault();dragDepth=0;dropTargets.forEach(item=>item.classList.remove('drop-active'));const file=[...event.dataTransfer.files].find(supportedHandwriting);if(file)ingestHandwriting(file);else assistantBubble('Drop a handwritten PNG, JPEG, WebP, or PDF.')})});
-$('#confirmHandwriting').onclick=async()=>{if(!pendingRecognition)return;const ambiguity_resolutions={};document.querySelectorAll('[data-ambiguity]').forEach(input=>ambiguity_resolutions[input.dataset.ambiguity]=input.value);const confirmed=$('#recognizedContent').value;const typing=typingBubble();try{bubble(confirmed,'student');const out=await api(`/api/sessions/${state.sessionId}/handwriting/confirmations`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({recognition_id:pendingRecognition.recognition_id,confirmed_content:confirmed,ambiguity_resolutions})});typing.remove();await assistantBubble(out.message);pendingRecognition=null;$('#handwritingReview').classList.add('hidden');$('#handwritingFile').value='';await loadActivity()}catch(err){typing.remove();$('#handwritingResult').innerHTML=message(err.message,'error')}};
+$('#confirmHandwriting').onclick=async()=>{if(!pendingRecognition)return;const ambiguity_resolutions={};document.querySelectorAll('[data-ambiguity]').forEach(input=>ambiguity_resolutions[input.dataset.ambiguity]=input.value);const confirmed=$('#recognizedContent').value;const typing=typingBubble();try{bubble(confirmed,'student');const out=await api(`/api/sessions/${state.sessionId}/handwriting/confirmations`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({recognition_id:pendingRecognition.recognition_id,confirmed_content:confirmed,ambiguity_resolutions})});typing.remove();await assistantBubble(out.message,out.figure);pendingRecognition=null;$('#handwritingReview').classList.add('hidden');$('#handwritingFile').value='';await loadActivity()}catch(err){typing.remove();$('#handwritingResult').innerHTML=message(err.message,'error')}};
 
 loadProviderCatalog().then(()=>Promise.all([loadStatus(),loadCourses()])).then(restoreSession);
 let tutoringCompletionPoll=null;
@@ -582,6 +601,20 @@ function pmAddChip(btn,prefix){const input=btn.previousElementSibling;const cid=
 function collectPrereqMap(prefix,cc){const updates=[];for(const concept of(cc.Concept||[])){if(!concept.id)continue;const safeId=concept.id.replace(/[^a-z0-9]/gi,'-');const container=document.getElementById(`pm-${prefix}-${safeId}`);if(!container)continue;const ids=[...container.querySelectorAll('.pm-chip')].map(c=>c.dataset.cid).filter(Boolean);updates.push({entity:'Concept',id:concept.id,field:'prerequisite_ids',value:ids})}return updates}
 function populateRI(uid,item,val,cc){const f=item.field;if(f==='assumed_background'){const el=document.getElementById(uid);if(el)el.value=val||''}else if(f==='prerequisite_ids'){const ids=Array.isArray(val)?val:[];const ta=document.getElementById(uid);if(ta)ta.value=ids.join('\n');const ph=document.getElementById(uid+'-ph');if(ph){const cm=_rcm(cc);ph.innerHTML=ids.length?'<span style="font-size:11px;color:var(--muted);margin-right:4px">Concept names:</span>'+ids.map(id=>`<span class="prereq-hint">${esc(cm[id]||id)}</span>`).join(''):''}}else if(f==='difficulty_notes'){const notes=Array.isArray(val)?val:[];const nw=document.getElementById(uid+'-nw');if(nw)nw.innerHTML=notes.length?notes.map((n,i)=>`<div class="note-entry"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><div class="note-num">Note ${i+1} of ${notes.length}</div><button type="button" class="note-remove" onclick="this.closest('.note-entry').remove()">✕ Remove note</button></div><div class="note-field"><label>Misconception</label><textarea class="note-m" rows="2">${esc(n.misconception||'')}</textarea></div><div class="note-field"><label>Mitigation / Teaching tip</label><textarea class="note-g" rows="2">${esc(n.mitigation||'')}</textarea></div></div>`).join(''):'<p class="muted" style="font-size:12px;margin:0">No difficulty notes.</p>'}else{const el=document.getElementById(uid);if(el)el.value=JSON.stringify(val,null,2)}}
 function collectRI(uid,item){const f=item.field;if(f==='assumed_background'){const el=document.getElementById(uid);if(!el)throw new Error('missing');return el.value.trim()}if(f==='prerequisite_ids'){const ta=document.getElementById(uid);if(!ta)throw new Error('missing');return ta.value.split('\n').map(s=>s.trim()).filter(Boolean)}if(f==='difficulty_notes'){const nw=document.getElementById(uid+'-nw');if(!nw)throw new Error('missing');const notes=[];nw.querySelectorAll('.note-entry').forEach(e=>{const m=e.querySelector('.note-m'),g=e.querySelector('.note-g');if(m&&g&&(m.value.trim()||g.value.trim()))notes.push({misconception:m.value.trim(),mitigation:g.value.trim()})});return notes}const el=document.getElementById(uid);if(!el)throw new Error('missing');return JSON.parse(el.value)}
+function openTutoringForCourse(courseId){
+  $('#courseSelect').value=courseId;$('#chatNav').disabled=false;$('#assessmentNav').disabled=false;
+  if(state.sessionId && state.tutoringCourseId===courseId){
+    switchTab('chat');$('#chatInput').focus();return;
+  }
+  state.tutoringCourseId=courseId;
+  state.sessionId=null;state.tutoringAssessmentStarted=false;pendingRecognition=null;
+  localStorage.removeItem('digitalProfessorSessionId');
+  $('#chatMessages').replaceChildren();
+  $('#chatPanel').classList.add('hidden');$('#handwritingReview').classList.add('hidden');
+  $('#startPanel').classList.remove('hidden');$('#startButton').disabled=false;
+  $('#initialQuestion').value='';$('#chatInput').value='';$('#startResult').textContent='';
+  switchTab('chat');$('#initialQuestion').focus();
+}
 async function openAssessmentForCourse(courseId,{bank=null}={}){
   resetAssessmentSetup(courseId);
   const view=assessmentView;
@@ -603,22 +636,22 @@ async function showCCReviewStep(courseId){
     const data=await api(`/api/courses/${encodeURIComponent(courseId)}/course-context`,{signal:AbortSignal.timeout(10000)});
     if(view!==assessmentView)return;
     if(['reviewed','validated'].includes(data.status)){
-      step.innerHTML=heading+'<p>Course Context is already approved.</p><button class="primary">Open Assessments</button>';
-      step.querySelector('button').onclick=()=>openAssessmentForCourse(courseId);
+      step.innerHTML=heading+'<p>Course Context is already approved.</p><button class="primary">Open tutoring chat</button>';
+      step.querySelector('button').onclick=()=>openTutoringForCourse(courseId);
       await refreshAssessmentSetup(courseId);
       return;
     }
     showAssessmentBank(courseId,{status:'awaiting_course_context_review',question_count:0});
     const {review,course_context:cc}=data,items=review?.items||[],prefix=`svr-${courseId}`;
     state.svrData={courseId,items,cc};
-    let h=heading+`<p class="muted">Review these fields before starting the assessment.</p>${renderCCTree(cc)}<div class="review-panel"><h3>${items.length} field(s) to review</h3>`;
+    let h=heading+`<p class="muted">Review these fields before opening tutoring chat.</p>${renderCCTree(cc)}<div class="review-panel"><h3>${items.length} field(s) to review</h3>`;
     const notes=items.filter(i=>i.field==='difficulty_notes'),background=items.find(i=>i.field==='assumed_background');
     for(const item of items.filter(i=>!['difficulty_notes','assumed_background'].includes(i.field)))h+=renderRI(prefix,item,cc,'svr-ri').html;
     if(background)h+=renderAssumedBackgroundGroup(prefix,background,cc,'svr-ri');
     if(notes.length)h+=renderDifficultyNotesGroup(prefix,notes,cc,'svr-ri');
     h+=renderPrereqMap(prefix,cc);
     if(review?.global_notes?.length)h+='<p class="muted">'+review.global_notes.map(n=>esc(n.reason)).join(' · ')+'</p>';
-    step.innerHTML=h+`<button id="svr-save-${esc(courseId)}" class="primary" type="button">Save and open Assessments</button><p id="svr-result-${esc(courseId)}" role="status" class="muted"></p></div>`;
+    step.innerHTML=h+`<button id="svr-save-${esc(courseId)}" class="primary" type="button">Save and open tutoring chat</button><p id="svr-result-${esc(courseId)}" role="status" class="muted"></p></div>`;
     document.getElementById(`svr-save-${courseId}`).onclick=()=>saveStepReview(courseId);
     for(const item of items){
       const rec=item.entity==='Course'?cc.Course:(cc[item.entity]||[]).find(r=>r.id===item.id);
@@ -657,20 +690,20 @@ async function saveStepReview(courseId){
     if(view!==assessmentView)return;
     const course=state.courses.find(c=>c.course_id===courseId);
     if(course)course.course_context_status=data.status;
-    $('#ccReviewStep').textContent='Course Context saved. Question-bank status is shown in Assessments.';
-    await openAssessmentForCourse(courseId,{bank:data.assessment_question_bank});
+    $('#ccReviewStep').textContent='Course Context saved.';
+    openTutoringForCourse(courseId);
   }catch(error){
     if(view!==assessmentView)return;
     const target=res.isConnected?res:$('#assessmentBankStatus');
     target.innerHTML=message(error.message,'error');
-  }finally{button.disabled=false;button.textContent='Save and open Assessments'}
+  }finally{button.disabled=false;button.textContent='Save and open tutoring chat'}
 }
 function toggleCC(courseId){const panel=document.getElementById(`cc-${courseId}`);if(panel.classList.contains('hidden')){panel.classList.remove('hidden');if(!panel.dataset.loaded){loadCCPanel(courseId);panel.dataset.loaded='1'}}else{panel.classList.add('hidden')}}
 async function loadCCPanel(courseId){const panel=document.getElementById(`cc-${courseId}`);panel.innerHTML='<p class="muted">Loading…</p>';try{const data=await api(`/api/courses/${courseId}/course-context`);panel.innerHTML=renderCCTree(data.course_context)+renderReviewPanel(courseId,data.review,data.course_context);populateReviewInputs(courseId,data.review,data.course_context)}catch(e){panel.innerHTML=message(e.message,'error')}}
 function renderCCTree(cc){if(!cc)return'';const course=cc.Course||{};const modules=cc.Module||[];const concepts=cc.Concept||[];let h=`<div class="cc-course"><strong>${esc(course.title||'Untitled')}</strong><span class="muted"> · ${esc(course.level||'')}</span></div>`;if(course.assumed_background)h+=`<div class="muted" style="font-size:12px;margin-bottom:6px">Assumed background: ${esc(course.assumed_background)}</div>`;for(const m of modules){const mc=concepts.filter(c=>c.module_id===m.id);h+=`<div class="cc-module"><strong>${esc(m.title)}</strong><span class="muted"> · ${mc.length} concept(s)</span>`;if(mc.length)h+=`<div class="cc-concepts">${mc.map(c=>`<span class="cc-concept">${esc(c.name)}</span>`).join('')}</div>`;h+=`</div>`}return h}
 function renderReviewPanel(courseId,review,cc){if(!review||!review.items||review.items.length===0)return'';if(!state.rvData)state.rvData={};state.rvData[courseId]={items:review.items,cc};const count=review.summary.check_first;let h=`<div class="review-panel"><h3>&#9888; ${count} field(s) need your review</h3><p class="muted" style="font-size:12px;margin:0 0 10px">These values were inferred by AI and affect tutoring quality. Confirm or edit each one then save.</p>`;const rv_dn=review.items.filter(i=>i.field==='difficulty_notes');const rv_ab=review.items.filter(i=>i.field==='assumed_background');const rv_oth=review.items.filter(i=>i.field!=='difficulty_notes'&&i.field!=='assumed_background');for(const item of rv_oth){const{html}=renderRI(`rv-${courseId}`,item,cc,'rv-ri');h+=html}if(rv_ab.length){h+=renderAssumedBackgroundGroup(`rv-${courseId}`,rv_ab[0],cc,'rv-ri')}if(rv_dn.length){h+=renderDifficultyNotesGroup(`rv-${courseId}`,rv_dn,cc,'rv-ri')}h+=renderPrereqMap(`rv-${courseId}`,cc);if(review.global_notes&&review.global_notes.length){h+=`<p class="muted" style="font-size:11px;margin-top:8px"><strong>Notes:</strong> `+review.global_notes.map(n=>esc(n.reason)).join(' · ')+'</p>'}h+=`<button class="primary" style="margin-top:12px" onclick="saveReview('${esc(courseId)}')">Save and approve</button><p id="rv-result-${esc(courseId)}" class="muted" style="margin-top:6px"></p></div>`;return h}
 function populateReviewInputs(courseId,review,cc){if(!review||!review.items)return;for(const item of review.items){const uid=`rv-${courseId}-${item.entity}-${item.id.replace(/[^a-z0-9]/gi,'-')}-${item.field}`;let val=null;if(item.entity==='Course'){val=(cc.Course||{})[item.field]}else{const rec=(cc[item.entity]||[]).find(r=>r.id===item.id);if(rec)val=rec[item.field]}populateRI(uid,item,val,cc)}}
-async function saveReview(courseId){const meta=(state.rvData||{})[courseId]||{};const updates=[];let err=false;const res=document.getElementById(`rv-result-${courseId}`);for(const item of(meta.items||[])){const uid=`rv-${courseId}-${item.entity}-${item.id.replace(/[^a-z0-9]/gi,'-')}-${item.field}`;try{const value=collectRI(uid,item);updates.push({entity:item.entity,id:item.id,field:item.field,value})}catch{err=true;const el=document.getElementById(uid);if(el)el.style.borderColor='#b42318'}}if(err){if(res)res.innerHTML=message('Fix errors before saving.','error');return}updates.push(...collectPrereqMap(`rv-${courseId}`,meta.cc||{}));try{const data=await api(`/api/courses/${courseId}/course-context`,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({updates})});if(res)res.innerHTML=message('Changes saved. Status: '+esc(data.status),'success');const panel=document.getElementById(`cc-${courseId}`);if(panel){panel.dataset.loaded='';loadCCPanel(courseId);}await loadCourses()}catch(e){if(res)res.innerHTML=message(e.message,'error')}}
+async function saveReview(courseId){const meta=(state.rvData||{})[courseId]||{};const updates=[];let err=false;const res=document.getElementById(`rv-result-${courseId}`);for(const item of(meta.items||[])){const uid=`rv-${courseId}-${item.entity}-${item.id.replace(/[^a-z0-9]/gi,'-')}-${item.field}`;try{const value=collectRI(uid,item);updates.push({entity:item.entity,id:item.id,field:item.field,value})}catch{err=true;const el=document.getElementById(uid);if(el)el.style.borderColor='#b42318'}}if(err){if(res)res.innerHTML=message('Fix errors before saving.','error');return}updates.push(...collectPrereqMap(`rv-${courseId}`,meta.cc||{}));try{const data=await api(`/api/courses/${courseId}/course-context`,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({updates})});if(res)res.innerHTML=message('Changes saved. Status: '+esc(data.status),'success');const panel=document.getElementById(`cc-${courseId}`);await loadCourses();if(['reviewed','validated'].includes(data.status))openTutoringForCourse(courseId);else if(panel?.isConnected)await loadCCPanel(courseId)}catch(e){if(res)res.innerHTML=message(e.message,'error')}}
 
 function ensureAnonymousStudentId(){const input=$('#assessmentStudentId');let id=localStorage.getItem('digitalProfessorAnonymousStudentId');if(!id){const random=window.crypto?.randomUUID?window.crypto.randomUUID().slice(0,8):Math.random().toString(36).slice(2,10);id=`student-${random}`;localStorage.setItem('digitalProfessorAnonymousStudentId',id)}input.value=id;input.onchange=()=>{const value=input.value.trim();if(/^(?:student|anon)-[A-Za-z0-9_.-]{2,72}$/.test(value)){localStorage.setItem('digitalProfessorAnonymousStudentId',value);input.setCustomValidity('')}else input.setCustomValidity('Use a pseudonymous ID such as student-4f82a1; do not enter a name or email.')}}
 function populateAssessmentCourses(){const select=$('#assessmentCourseSelect');select.innerHTML=state.courses.length?'<option value="">Select a course</option>'+state.courses.map(c=>`<option value="${esc(c.course_id)}">${esc(c.course_name)} · ${esc(effectiveAssessmentBankStatus(c).replaceAll('_',' '))}</option>`).join(''):'<option value="">Upload course sources first</option>';if(state.assessmentCourseId)select.value=state.assessmentCourseId}
@@ -681,7 +714,7 @@ function resetAssessmentSetup(courseId,forgetSession=true){
   $('#nextQuizStudent').classList.add('hidden');$('#assessmentResultTitle').textContent='Question result';
   state.assessmentId=null;state.assessmentCourseId=courseId;
   if(forgetSession){state.assessmentTopics=null;state.selectedConceptIds=null;$('#assessmentTopicWrap').classList.add('hidden');$('#assessmentTopicTree').innerHTML=''}
-  if(forgetSession)localStorage.removeItem('digitalProfessorAssessmentId');
+  if(forgetSession)localStorage.removeItem(assessmentStorageKey);
   $('#assessmentCourseSelect').value=courseId;
   $('#assessmentStartPanel').classList.remove('hidden');
   for(const id of ['assessmentQuestionPanel','assessmentEvaluationPanel','assessmentRatingSection','assessmentProgressWrap','generateAssessmentBankButton'])$('#'+id).classList.add('hidden');
@@ -750,7 +783,7 @@ async function loadAssessmentBankStatus(courseId){
     if(view!==assessmentView||student!==input.value.trim())return null;
     if(!progress.quiz_report||progress.source_version!==bank.source_version)throw new Error('Course version changed. Check the current quiz report before starting.');
     applyQuizProgress(progress);
-    if(quizSubmitted||(!progress.concepts.some(c=>c.remaining_question_count)&&!localStorage.getItem('digitalProfessorAssessmentId')))renderAssessmentConclusion(null,progress);
+    if(quizSubmitted||(!progress.concepts.some(c=>c.remaining_question_count)&&!localStorage.getItem(assessmentStorageKey)))renderAssessmentConclusion(null,progress);
   }
   return shown;
 }
@@ -781,7 +814,7 @@ function renderAssessmentCohort(summary){
   target.innerHTML=html+`<details class="live-gaps"${open}><summary>Classwide knowledge gaps (includes quizzes in progress)</summary>`+summary.concepts.map(c=>`<div class="course"><strong>${esc(c.concept_name)}</strong><span>${esc(c.also_explained_count&&!c.students_with_evidence?'No directly scored questions.':detail(c))}${c.also_explained_count?` · additionally explained by ${c.also_explained_count}`:''}</span></div>`).join('')+'</details>';
   if(signalsOpen&&target.querySelector('details:not(.live-gaps)'))target.querySelector('details:not(.live-gaps)').open=true;
 }
-async function loadAssessmentCohort(courseId=$('#assessmentCourseSelect').value){if(!courseId){$('#assessmentCohort').textContent='Select a course to load the cohort summary.';return}const view=assessmentView,request=++cohortRequest;try{const summary=await api(`/api/courses/${encodeURIComponent(courseId)}/assessment-cohort`,{signal:AbortSignal.timeout(10000)});if(view===assessmentView&&request===cohortRequest)renderAssessmentCohort(summary);return summary}catch(err){if(view===assessmentView&&request===cohortRequest)$('#assessmentCohort').innerHTML=message(err.message,'error')}}
+async function loadAssessmentCohort(courseId=$('#assessmentCourseSelect').value){if(joinId)return null;if(!courseId){$('#assessmentCohort').textContent='Select a course to load the cohort summary.';return}const view=assessmentView,request=++cohortRequest;try{const summary=await api(`/api/courses/${encodeURIComponent(courseId)}/assessment-cohort`,{signal:AbortSignal.timeout(10000)});if(view===assessmentView&&request===cohortRequest)renderAssessmentCohort(summary);return summary}catch(err){if(view===assessmentView&&request===cohortRequest)$('#assessmentCohort').innerHTML=message(err.message,'error')}}
 function renderStudentCourseProgress(progress){
   clearTimeout(coverageRefreshTimer);
   const revision=++coverageRevision,view=assessmentView;
@@ -840,7 +873,7 @@ function renderAssessmentQuestion(question,questionNumber=0,questionLimit=20){
   if(!question)return;
   const form=$('#assessmentResponseForm');pendingAnswer=null;answerRevision++;form.dataset.questionId=question.assessment_question_id;
   form.dataset.nextAttempt='1';delete form.dataset.maxAttempts;
-  $('#assessmentStartPanel').classList.add('hidden');$('#assessmentQuestionPanel').classList.remove('hidden');$('#assessmentEvaluationPanel').classList.add('hidden');form.classList.remove('hidden');$('#assessmentRatingSection').classList.remove('hidden');$('#assessmentCourseConclusion').textContent='';$('#assessmentQuestionLabel').textContent=`${question.question_type.replaceAll('_',' ')} question`;$('#assessmentDifficultyLabel').textContent=`difficulty ${question.difficulty_level}`;$('#assessmentQuestionProgress').textContent=`Question ${questionNumber||1} of ${questionLimit||5} · knowledge point: ${(question.concept_ids||[]).join(', ')}`;renderRichText($('#assessmentPrompt'),question.prompt_latex);const choicesEl=$('#assessmentChoices');choicesEl.innerHTML='';(question.choices||[]).forEach(choice=>{const label=document.createElement('label');label.className='check course';const input=document.createElement('input');input.type='radio';input.name='assessmentChoice';input.value=choice.choice_id;input.onchange=()=>{$('#assessmentResponse').value=input.value};const span=document.createElement('span');const strong=document.createElement('strong');strong.textContent=choice.choice_id;const content=document.createElement('span');renderRichText(content,choice.content_latex);span.appendChild(strong);span.appendChild(document.createTextNode(' '));span.appendChild(content);label.appendChild(input);label.appendChild(span);choicesEl.appendChild(label)});$('#assessmentResponse').value='';$('#assessmentResponseResult').textContent='';$('#assessmentRatingResult').textContent='';
+  $('#assessmentStartPanel').classList.add('hidden');$('#assessmentQuestionPanel').classList.remove('hidden');$('#assessmentEvaluationPanel').classList.add('hidden');form.classList.remove('hidden');$('#assessmentRatingSection').classList.remove('hidden');$('#assessmentCourseConclusion').textContent='';$('#assessmentQuestionLabel').textContent=`${question.question_type.replaceAll('_',' ')} question`;$('#assessmentDifficultyLabel').textContent=`difficulty ${question.difficulty_level}`;$('#assessmentQuestionProgress').textContent=`Question ${questionNumber||1} of ${questionLimit||5} · knowledge point: ${(question.concept_ids||[]).join(', ')}`;renderRichText($('#assessmentPrompt'),question.prompt_latex);const figureHost=$('#assessmentFigure');figureHost.questionFigure=question.figure;window.renderQuestionFigure?.(figureHost,question.figure);const choicesEl=$('#assessmentChoices');choicesEl.innerHTML='';(question.choices||[]).forEach(choice=>{const label=document.createElement('label');label.className='check course';const input=document.createElement('input');input.type='radio';input.name='assessmentChoice';input.value=choice.choice_id;input.onchange=()=>{$('#assessmentResponse').value=input.value};const span=document.createElement('span');const strong=document.createElement('strong');strong.textContent=choice.choice_id;const content=document.createElement('span');renderRichText(content,choice.content_latex);span.appendChild(strong);span.appendChild(document.createTextNode(' '));span.appendChild(content);label.appendChild(input);label.appendChild(span);choicesEl.appendChild(label)});$('#assessmentResponse').value='';$('#assessmentResponseResult').textContent='';$('#assessmentRatingResult').textContent='';
   setAnswerControls('ready');
 }
 function renderAssessmentRetry(out){
@@ -885,8 +918,8 @@ function renderAssessmentConclusion(summary,progress){
     $('#assessmentScore').textContent=`${summary.completed_question_count} question(s) completed in this session.`;
     $('#assessmentFeedback').textContent=summary.limitations.join(' ');$('#assessmentCourseConclusion').textContent='';
   }
-  $('#nextQuizStudent').classList.toggle('hidden',!r||topicScoped);
-  localStorage.removeItem('digitalProfessorAssessmentId');
+  $('#nextQuizStudent').classList.toggle('hidden',!!joinId||!r||topicScoped);
+  localStorage.removeItem(assessmentStorageKey);
   if(topicScoped&&state.assessmentTopics){renderTopicTree(state.assessmentTopics,state.selectedConceptIds);syncStartButton();}
   else if(!r?.completed&&state.assessmentTopics){renderTopicTree(state.assessmentTopics,state.selectedConceptIds);syncStartButton();}
 }
@@ -915,7 +948,7 @@ $('#assessmentStudentId').addEventListener('change',()=>{if(state.assessmentCour
 $('#startAssessmentButton').onclick=async()=>{
   const view=assessmentView,course_id=$('#assessmentCourseSelect').value,student_id=$('#assessmentStudentId').value.trim(),button=$('#startAssessmentButton');
   if(button.disabled||!course_id||!$('#assessmentStudentId').reportValidity())return;
-  const concept_ids=getSelectedConceptIds();
+  const concept_ids=joinId ? null : getSelectedConceptIds();
   // "Test on everything" with no bank: trigger background bank generation first
   if(concept_ids===null){
     const course=state.courses.find(c=>c.course_id===course_id);
@@ -948,14 +981,14 @@ $('#startAssessmentButton').onclick=async()=>{
   button.disabled=true;
   const progress=startProgress('assessment',stages);
   try{
-    const out=await api(`/api/courses/${encodeURIComponent(course_id)}/assessments`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({student_id,concept_ids,starting_difficulty:Number($('#assessmentDifficulty').value),tutoring_session_id:state.sessionId,diagnostic_logging:$('#assessmentDiagnostic').checked}),signal:AbortSignal.timeout(180000)});
+    const out=await api(`/api/courses/${encodeURIComponent(course_id)}/assessments`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({student_id,activity_id:joinId,concept_ids,starting_difficulty:Number($('#assessmentDifficulty').value),tutoring_session_id:state.sessionId,diagnostic_logging:$('#assessmentDiagnostic').checked}),signal:AbortSignal.timeout(180000)});
     if(view!==assessmentView)return;
     finishProgress(progress,out.assessment_complete?'Report ready.':'Assessment ready.');
     state.assessmentId=out.assessment_session_id;
     state.selectedConceptIds=out.selected_concept_ids??concept_ids;
     // Mark newly generated concepts as has_questions in cached tree
     if(concept_ids&&state.assessmentTopics){allConcepts.forEach(c=>{if(concept_ids.includes(c.concept_id))c.has_questions=true})}
-    if(state.assessmentId){localStorage.setItem('digitalProfessorAssessmentId',state.assessmentId);$('#activityNav').disabled=false}
+    if(state.assessmentId){localStorage.setItem(assessmentStorageKey,state.assessmentId);$('#activityNav').disabled=false}
     $('#nextQuizStudent').classList.add('hidden');$('#assessmentResultTitle').textContent='Question result';
     button.disabled=false;
     renderSavedAssessment(out);
@@ -1058,14 +1091,14 @@ function renderSavedAssessment(saved){
 }
 async function restoreAssessment(){
   if(assessmentView!==0)return;
-  const id=localStorage.getItem('digitalProfessorAssessmentId');
+  const id=localStorage.getItem(assessmentStorageKey);
   let saved=null,restoreError;
   if(id){
     try{saved=await api(`/api/assessments/${encodeURIComponent(id)}`,{signal:AbortSignal.timeout(10000)})}
     catch(error){restoreError=error}
   }
   if(assessmentView!==0)return;
-  const course=state.courses.find(c=>c.course_id===saved?.course_id)||(state.courses.length===1?state.courses[0]:null);
+  const course=state.courses.find(c=>c.course_id===(joinId ? state.assessmentCourseId : saved?.course_id))||(state.courses.length===1?state.courses[0]:null);
   resetAssessmentSetup(course?.course_id||'',false);
   const view=assessmentView;
   const setup=await refreshAssessmentSetup(state.assessmentCourseId);
@@ -1080,11 +1113,35 @@ async function restoreAssessment(){
       &&(!saved.course_wide||(bankReady(bank)&&version&&version===saved.course_progress?.source_version))){
     state.assessmentId=id;$('#activityNav').disabled=false;renderSavedAssessment(saved);
   }else{
-    localStorage.removeItem('digitalProfessorAssessmentId');
+    localStorage.removeItem(assessmentStorageKey);
     $('#assessmentStartResult').textContent='Showing current course setup, not the previous assessment. Recorded scores have been kept.';
   }
 }
-ensureAnonymousStudentId();loadProviderCatalog().then(()=>Promise.all([loadStatus(),loadCourses()])).then(()=>{populateAssessmentCourses();return Promise.all([restoreSession(),restoreAssessment()])});
+ensureAnonymousStudentId();
+const startup = loadProviderCatalog().then(()=>Promise.all([loadStatus(),loadCourses()])).then(async()=>{
+  populateAssessmentCourses();
+  if (!joinId) return Promise.all([restoreSession(),restoreAssessment()]);
+  switchTab('assessment');
+  $('#startAssessmentButton').disabled=true;
+  $('#assessmentCourseSelect').disabled=true;
+  $('#assessmentStudentId').readOnly=true;
+  document.body.classList.add('joined-class');
+  $('#assessmentCohort').closest('.panel').hidden=true;
+  document.querySelectorAll('[data-tab]').forEach(button=>{ if(button.dataset.tab!=='assessment') button.hidden=true; });
+  try {
+    const key='dp-class-browser.'+joinId;
+    // getRandomValues also works on classroom LAN HTTP origins.
+    let id=localStorage.getItem(key);
+    if (!id) {
+      id=Array.from(crypto.getRandomValues(new Uint8Array(16)), b=>b.toString(16).padStart(2,'0')).join('');
+      localStorage.setItem(key,id);
+    }
+    const member=await api('/api/class-activities/'+encodeURIComponent(joinId)+'/join?browser_id='+id,{method:'POST'});
+    state.assessmentCourseId=member.course_id;
+    $('#assessmentStudentId').value=member.student_id;
+    await restoreAssessment();
+  } catch(error) { $('#assessmentStartResult').textContent=error.message; }
+});
 window.digitalProfessorTavus = {
   getActiveContext: () => {
     const activeView = document.querySelector('.view.active')?.id;
@@ -1113,17 +1170,15 @@ window.digitalProfessorTavus = {
   refreshTutoringSession: async (delay=0) => {
     if (!state.sessionId) return;
     if (delay) await new Promise(resolve => setTimeout(resolve, delay));
-    try {
-      const saved = await api(`/api/sessions/${state.sessionId}`, {cache: 'no-store'});
-      const fingerprint = JSON.stringify(saved.transcript || []);
-      if (window.__tutoringTranscriptFingerprint === fingerprint) return;
-      window.__tutoringTranscriptFingerprint = fingerprint;
-      $('#chatMessages').innerHTML = '';
-      (saved.transcript || []).forEach(item => bubble(item.content, item.role === 'student' ? 'student' : 'assistant'));
-      await loadActivity();
-    } catch (error) {
-      console.warn('Could not refresh the shared tutoring transcript:', error);
-    }
+    const id = state.sessionId;
+    const saved = await api(`/api/sessions/${id}`, {cache: 'no-store'});
+    if (state.sessionId !== id) return;
+    const fingerprint = JSON.stringify([id, saved.transcript || []]);
+    if (window.__tutoringTranscriptFingerprint === fingerprint) return;
+    $('#chatMessages').replaceChildren();
+    (saved.transcript || []).forEach(item => bubble(item.content, item.role === 'student' ? 'student' : 'assistant',item.figure));
+    await loadActivity(true);
+    window.__tutoringTranscriptFingerprint = fingerprint;
   },
   refreshAssessment: async () => {
     const id=state.assessmentId,revision=answerRevision;
