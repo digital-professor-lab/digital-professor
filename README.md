@@ -96,7 +96,7 @@ legacy template question generator.
 ### Requirements
 
 - Git
-- Python 3.10 or newer
+- Python 3.11 or newer for the installation below, including the retrieval package
 - A shell that can activate a Python virtual environment
 
 Node.js is only required for the earlier browser prototype under `research/`;
@@ -135,11 +135,14 @@ On Windows PowerShell, activate the environment with:
 Follow the ordered [`V1 testing plan`](docs/notes/V1_TESTING_PLAN.md) when
 validating a candidate for team review.
 
-Run the environment and product tests from the repository root:
+Run the environment and product tests from the repository root. Browser tests
+use a local Chrome or Chromium installation and require a project-local
+temporary directory. Reserve the following test directory for pytest.
 
 ```bash
-PYTHONPATH=src:research/knowledge-retrieval/retrieval-tool \
-  python -m pytest tests -q
+mkdir -p .cache/chat-validation
+TMPDIR="$PWD/.cache/chat-validation" PYTHONPATH=src:research/knowledge-retrieval/retrieval-tool \
+  python -m pytest tests -q -rs --basetemp=.cache/chat-validation/pytest-chat
 ```
 
 Run only the integrated tutoring-turn and shared-contract checks:
@@ -176,6 +179,29 @@ belongs. Chat stays unavailable until parsing,
 page/line normalization, chunking, and retrieval indexing finish. The app then
 opens Course Context review if needed, then opens tutoring chat with the published course selected.
 
+### Reproduce the report's sample tutoring exchange
+
+For the local check, leave provider keys blank and start the server with
+`DP_RETRIEVAL_MODE=keyword` before the launch command. Use the two files in
+[`sampleCourse/`](sampleCourse/) from the repository root.
+
+1. Upload `636_IntroDataScience.pdf` as the syllabus and `636_main.pdf` as the notes.
+2. Select **Start DP and build retrieval**. If the cross-listed course title is
+   misread, change it to **Introduction to Data Science** under **Published
+   courses** and select **Save name**.
+3. In **Tutoring chat**, ask “Why is the median more robust to outliers than the
+   mean?” Select **Start tutoring** and send “I am stuck and need help.”
+   followed by “I am still stuck.”
+4. Check the page named in the hint against PDF page 11 of `636_main.pdf`
+   (printed page 10, Section 1.5, Proposition 1.5.1).
+
+The local check uses keyword search. The optional Retrieval V1 integration
+currently fails a source-link validation test because it supplies a relative
+path where the schema expects a full URL. The local check does not require
+that package's search service. Generating a quiz requires a configured provider.
+
+### Course and session behavior
+
 Before publication, ingestion compares course identity signals from the
 syllabus against each notes/textbook file. A conflicting explicit course number
 or explicit course-title header pauses publication and displays the conflict.
@@ -189,8 +215,8 @@ than a semantic proof that every passage belongs to the course.
 Use **Provider settings** to select the provider, model, compatible endpoint,
 token pricing, and handwriting model. The app never accepts or returns the API
 key. Follow-up turns reuse the same session and link to the prior action.
-Responses show the passages used; source links open the normalized page and
-highlighted line range. An extracted course name can be corrected from the
+Hints can name a page. The API returns source locations, but chat and quiz
+feedback do not render clickable citations. An extracted course name can be corrected from the
 published-course card. Student and tutor messages render inline TeX written as
 `$x^2$`, display TeX written as `$$x^2$$`, and code written between backticks.
 The tutoring model is instructed to return mathematical expressions using
@@ -303,7 +329,7 @@ it only for the same student, course and question-bank version.
    when breadth is exhausted.
 3. Submit one response. Typed responses pass through the same immutable
    `StudentSubmission` and `StudentEvidence` pipeline used by tutoring.
-4. Review the score, rubric feedback, and cited source passages; rate the
+4. Review the score and rubric feedback. When prompted, rate the
    question **too easy**, **just right**, or **too hard**. The next question is
    selected from the frozen bank, with difficulty changing by at most one level.
 5. After at least two observations for a knowledge point, an average score of
@@ -361,8 +387,8 @@ PDFs can be transcribed by a compatible configured vision model, but the student
 must confirm or correct the transcription before it enters the tutoring flow.
 The **Activity log** sidebar item reads a bounded session summary from these
 backend files: preserved/recognized input, the selected action and policy phase,
-output, and sources. It does not expose private model chain-of-thought. Backend
-records keep exact typed input and distinguish OCR output from confirmed text.
+and output. Backend records retain source locations and typed input even with
+diagnostics off and distinguish OCR output from confirmed text.
 Office Hours remains a placeholder; Assessments is available for published
 courses with a ready question bank.
 See [`docs/notes/INTEGRATED_DEMO.md`](docs/notes/INTEGRATED_DEMO.md) for details.

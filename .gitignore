@@ -1,3 +1,8 @@
+# Include the reproducible demo course, even with a global PDF ignore rule.
+# The secret and build-output exclusions below still apply.
+!/sampleCourse/
+!/sampleCourse/**
+
 # Secrets and local environment configuration
 .env
 .env.*
