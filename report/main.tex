@@ -15,15 +15,15 @@
 \begin{document}
 \maketitle
 \begin{abstract}
-A student can get a mathematically sound answer that uses a different convention from the one taught in class. Digital Professor helps students work through questions using their instructor's materials. It preserves the student's original work, finds relevant passages, and uses successive attempts to choose a hint or a follow-up question. In a Calculus I demonstration, it organized a syllabus into six units and 32 concepts. On a separate set of 28 passage judgments, its evidence checker made 25 correct decisions. These results describe what the software can do. Whether students learn more or retain what they learn remains an open question.
+A correct answer can still leave an instructor wondering how a student reached it. Digital Professor uses assigned readings and a student's own work to guide the next question or hint. Students can type, submit handwritten work, or explain their thinking aloud to an optional video avatar. Adaptive quizzes give students feedback and show instructors which topics may need another example. In a Calculus I demonstration, the system mapped six units and 32 concepts. In a separate test, it correctly judged whether a passage supported a rule in 25 of 28 cases. Whether students learn more or explain their reasoning more clearly remains an open question.
 \end{abstract}
 
-\section{The problem and why it matters}
+\section{The problem and its importance}
 In a demonstration~\cite{demo}, we compared two versions of a time-series formula. The assigned textbook used a minus sign where a general AI assistant used a plus sign. Both conventions are legitimate. A student who copied the formula and kept the textbook's value for the coefficient would get a different result. What the student needed was the convention on the assigned page and a chance to apply it.
 
 That is the kind of question a teaching assistant can resolve during office hours. It is harder to resolve late at night, halfway through a handwritten solution. Instructors face the other side of the problem. By the time a set of assignments is graded, several students may have spent a week practicing the same mistaken step.
 
-We built a browser-based Digital Professor with two goals. A student can bring unfinished work, get a hint tied to the course, and try again. An instructor can use quiz summaries to choose concepts that may merit another example in class. We used Calculus I as our reference course and kept the tutoring logic separate from the uploaded materials so it can be tried elsewhere.
+We built Digital Professor to give students a place to try an unfinished idea and to help instructors decide what to revisit. A student could use it before office hours to pinpoint a question. A teaching assistant could use a short quiz to plan an in-class discussion. We used Calculus I as our reference course and kept the tutoring logic separate from the course materials.
 
 \section{What other study tools already offer}
 Several tools already let students study from their own sources. Their published features shaped what we chose to investigate.
@@ -42,8 +42,9 @@ NotebookLM~\cite{notebook} & Generate quizzes from sources and ask for a cited e
 Our focus was the decision between two attempts. If a student gets one step right and leaves another unexplained, what should the tutor ask next, and what can an instructor reasonably infer? The comparison above describes features. We have yet to run a head-to-head learning study.
 
 
-\section{How a tutoring turn works}
-The welcome screen labels the demo \emph{Digital Tutor} (Figure~\ref{fig:welcome}). Course preparation happens before students begin. During a conversation, the system draws separately on what the instructor assigned and what the student actually wrote. Consider a student who is stuck differentiating a function inside another function.
+\clearpage
+\section{Tutoring architecture}
+The welcome screen labels the demo \emph{Digital Tutor} (Figure~\ref{fig:welcome}). As Figure~\ref{fig:turn} shows, the tutor draws on two kinds of information. The assigned material establishes what the course teaches. The student's latest attempt shows what they have explained so far.
 
 \begin{figure}[htbp]
 \centering
@@ -58,7 +59,7 @@ The welcome screen labels the demo \emph{Digital Tutor} (Figure~\ref{fig:welcome
 \draw[arr] (reply.south) -- ++(0,-0.48) -| (work.south);
 \node[fill=white,font=\scriptsize] at (5,-0.90) {student tries again};
 \end{tikzpicture}
-\caption{A tutoring turn connects the student’s attempt with the assigned material. The next attempt starts a new turn.}
+\caption{A tutoring turn. The student's next attempt gives the tutor a chance to check whether a hint helped.}\label{fig:turn}
 \end{figure}
 
 \subsection{Course Context and retrieval}
@@ -71,12 +72,44 @@ Figure~\ref{fig:sources} shows why there are two upload fields. To prepare a cou
 \subsection{Interaction and the tutoring engine}
 A student can begin by typing a question or equation. Once the session starts, they can also attach handwritten work. With an image-capable model configured, the system keeps the original upload and asks the student to check the transcription. If an exponent could be a 2 or a 3, the student resolves it before the tutor evaluates the work. The confirmed content and its links to earlier attempts form the record we call \textbf{Student Evidence}.
 
-In the exchange in Figure~\ref{fig:chat}, the student asks which method to use. The tutor first asks where the cube belongs. Taking the sine of a cubed number, $\sin(x^3)$, and cubing the sine of a number, $(\sin x)^3$, give different functions. Once the student confirms the first expression, the tutor asks them to name its two layers. The student identifies sine as the outside function and $x^3$ as the inside one. That reply gives the tutor a precise place to pick up. The student has identified the layers and can now try differentiating them.
+The \textbf{tutoring engine} uses that record to decide what to ask next. In Figure~\ref{fig:chat}, a student asks which method to use. The tutor first asks where the cube belongs. Taking the sine of a cubed number, $\sin(x^3)$, and cubing the sine of a number, $(\sin x)^3$, give different functions. Once the student confirms the first expression, the tutor asks them to identify its two layers.
 
-\subsection{Tavus and spoken delivery}
-Tavus adds a speaking avatar when a live connection is configured. In chat, the avatar sends a spoken turn to the tutoring engine for the current session. During a quiz, it sends the answer to the assessment service for the active question. Figure~\ref{fig:avatar} shows the control for starting a call. Text chat remains available independently.
+The student correctly identifies sine as the outside function and $x^3$ as the inside one. That tells the tutor which step the student can explain. It leaves open whether they can differentiate the two parts and combine them. A useful next question would be, “Where would the derivative of $x^3$ appear in your answer?”
 
+\textbf{Checking a mathematical answer.} Suppose the student now writes $\cos(x^3)$. They have differentiated the outer function but left out the factor $3x^2$. For supported derivative problems, the software can compute the derivative independently and compare it with the proposed answer. The comparison tells the tutor that the answers differ. Asking the student to explain the inner step helps distinguish a slip from a misunderstanding.
 
+\clearpage
+\subsection{Avatar delivery and oral practice}
+Students often have to explain a decision aloud in an interview, a lab meeting, or a conversation with a client. Written exercises give them few chances to practice answering an unexpected follow-up. A spoken quiz gives them a chance to hear a question, explain a choice, and try again.
+
+With Tavus configured, a student can start a video call from a tutoring session or an active quiz (Figure~\ref{fig:avatar}). Tavus presents the question and sends a transcript of the student's reply to Digital Professor. In tutoring, the engine chooses the next prompt. In a quiz, the assessment service checks the reply against the active question. The avatar can explain a score, invite a retry, or ask how difficult the question felt~\cite{avatar}.
+
+We experimented with different avatar appearances. For example, one design prompt described a silver-haired botanist in a linen shirt, painted in watercolor against a greenhouse backdrop. If several avatars are available, students can choose a different one before the next call without losing quiz progress. The system scores the content of an answer. A student's facial expression and tone of voice play no part in the score.
+
+\textbf{An example of oral practice.} Imagine a student analyzing a neighborhood where one home sold for much more than the others. This exchange illustrates what an instructor might ask in a discussion of the sample course in Appendix~\ref{app:reproduction}.
+\begin{quote}
+\textbf{Tutor}\quad Which would you use to describe a typical sale price, the mean or the median?\\[3pt]
+\textbf{Student}\quad The median, because of that expensive house.\\[3pt]
+\textbf{Tutor}\quad Suppose that house sold for twice as much. What would happen to each measure, and why?
+\end{quote}
+The first reply names a reasonable measure. The follow-up asks the student to explain why the mean changes while the middle of the ordered list stays the same. That distinction is easy to miss when a quiz records only the choice.
+
+\textbf{A possible classroom use.} In a class of 100, each student could rehearse a short explanation before the next meeting. The instructor could use the session to discuss the two or three steps that caused the most difficulty. Whether this saves time depends on how much feedback the instructor must review and correct. Table~\ref{tab:oral} outlines how we would test that idea.
+
+\begin{table}[htbp]
+\caption{Goals for a classroom trial of spoken practice. These outcomes have yet to be measured.}\label{tab:oral}
+\small\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{1.02in}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}\toprule
+\textbf{Goal} & \textbf{Classroom activity} & \textbf{What to check} \\ \midrule
+Clearer explanations & Ask students to defend a choice aloud and answer a follow-up. & Can a listener identify the claim, the evidence, and the connection between them? \\
+More time for discussion & Let students practice before a teaching session. Have instructors review a sample of the feedback. & How much instructor time goes to preparation, corrections, and discussion compared with individual oral quizzes? \\
+Better insight into mistakes & Compare two students who chose the same answer for different reasons. & Can an instructor identify which step each student needs to practice next? \\ \bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Where an instructor still matters.} A student might understand the mathematics and struggle to express it aloud. A transcription error can also change a correct answer. Students can already continue in text. For a future oral exam, we would let instructors specify a follow-up question for each common mistake and decide what counts as a complete explanation. Students would need a way to challenge a transcription or score and request human review.
+
+\clearpage
 \section{Assessment for the student and the instructor}
 \subsection{How practice adapts}
 The quiz uses a question bank organized by concept. The system looks first to lecture notes, then to assigned textbooks for supporting passages. A topic listed on the syllabus can lack supporting material. The interface flags these gaps and lets students practice the supported topics.
@@ -85,16 +118,16 @@ Students answer one multiple-choice, true-or-false, or open-ended question at a 
 
 The quiz offers guidance after a low score and allows up to three attempts per question, recording one result. When the student rates the difficulty, the quiz uses that rating, the score, and response time to set a target difficulty. It favors less-tested topics and picks an available question near that target. A quiz can end before 20 questions if no eligible questions remain.
 
-\textbf{Connection to tutoring.} The web quiz starts without the student's prior chat history. It records a suggested focus for follow-up after a rating, but the tutor does not yet act on it automatically.
+\textbf{Connection to tutoring.} The web quiz does not use earlier chat messages to select questions. It records a suggested focus after a rating, but the tutor does not yet act on it automatically.
 
-\subsection{What a professor can see}
+\subsection{What instructors can see}
 \textbf{Class activity.} Once a question bank is ready, an instructor can enable professor mode and share a link or QR code. Each browser gets an identifier for that activity. Students may draw different questions from the same bank. The instructor sees attendance and topic scores, lowest first. Each participant contributes one average per topic, so students who answer more questions carry no extra weight.
 
 \textbf{Course summary.} Figure~\ref{fig:avatar} shows the broader view for one version of the course. Topic summaries include quizzes in progress. One scored answer counts as insufficient evidence of consistent performance. The course average counts each student identifier once after 20 distinct scored questions. Nobody had finished in the screenshot.
 
-Low scores can suggest what to revisit in class. An instructor still needs to ask why students struggled. Professor mode is a display setting. Anyone using the demo can enable it.
+For example, a low average on robustness could prompt the instructor to revisit the house-price example. The score alone cannot distinguish a misunderstanding from a confusing question. Anyone using the demo can enable professor mode. Classroom trials should use anonymous identifiers.
 
-\section{What the project demonstrated}
+\section{Demonstration and results}
 The web application connects course setup, chat, optional avatar delivery, and quizzes~\cite{repo}. The server logs student inputs, responses, decisions and source locations even with diagnostics off. Enabling diagnostics adds passage excerpts and model details. Table~\ref{tab:checks} reports two development checks. Appendix~\ref{app:reproduction} gives a separate sample exercise.
 
 \begin{table}[htbp]
@@ -111,26 +144,33 @@ Passage selection & In 28 labeled examples~\cite{evidence}, the optional checker
 
 \textbf{Class activity check.} In an automated test, two simulated participants joined, rejoined and answered a question. Their activity showed both scores in the topic average. A second activity stayed empty~\cite{classtest}. A live class trial and comparison with instructor grading remain future work.
 
-\section{What we learned about building software with AI}
-AI assistants drafted routine code, tests, and documentation. A failed quiz question showed us what to check ourselves. One early version asked students to judge whether \emph{1 Descriptive Statistics 8} was true or false. A table-of-contents entry had passed the format check.
+\clearpage
+\section{Lessons from AI-assisted software engineering}
+AI assistants drafted routine code, tests, and documentation. One early quiz asked whether \emph{1 Descriptive Statistics 8} was true or false. A table-of-contents entry had passed the format check. We revised the specification so a heading could guide a search, while the question itself needed a passage that explained the concept.
 
-We refined our specifications to distinguish a useful heading from a passage that supports a question. We also agreed that a handwriting reader should ask the student about an unclear symbol before the tutor evaluates it. Both decisions required us to define what counted as evidence.
-
-We found it helpful to give a coding assistant a small task, a concrete outcome, and an example of failure. We used peer review and end-to-end tests before merging changes. Could a teammate trace an unexpected hint back to the student's input, the course passage, and the decision that produced it?
+We learned to give the assistant a small task, a clear outcome, and an example of failure. In peer review, we traced a hint back to the student's input, the course passage, and the decision that produced it. That exercise exposed disagreements between components that looked correct in isolation.
 
 \section{Limitations and next steps}
-\textbf{Establish whether students learn.} We have not measured learning gains with real students. Our first proposed study is a Calculus I pilot with an independent mathematics reviewer. Students would take comparable questions before and after tutoring, then try an unfamiliar problem without help. The reviewer would check mathematical accuracy and whether the hints left meaningful work for students to do.
+\textbf{Measure learning.} We have yet to measure learning gains. In a Calculus I pilot, students would answer comparable questions before and after tutoring, then try an unfamiliar problem unaided. An independent mathematics reviewer would check the accuracy of the hints and how much work they leave for students.
 
-\textbf{Connect quizzes and tutoring.} We plan to let the tutor use a missed quiz step to offer a targeted hint, then ask for a fresh attempt. Students should also be able to open the supporting passage alongside feedback.
+\textbf{Connect quizzes and tutoring.} We plan to use a missed quiz step to offer a targeted hint and invite another attempt. Students should be able to open the supporting passage alongside the feedback.
 
-\textbf{Make source links consistent.} The local demo opened the correct passage when we tested its link directly. In a separate test, the optional search package returned a link without the site address. Its format check requires a full address and rejected the result~\cite{linktest}. Both parts need to use the same link format.
+\textbf{Fix source links.} The local demo opened the correct passage when we tested its link directly. The optional search package returned a link without the site address. Its validator expects a full address and rejected the result~\cite{linktest}. Both components need to use the same format.
 
-\textbf{Improve questions and feedback.} Handwriting or speech can lose a sign. Search can surface a nearby example that omits the needed rule. A generated question can be vague even when its citation is accurate. We would have instructors label examples of each failure and review a sample of the accepted questions as well. We would then compare the system's difficulty choices with student performance and instructor judgments. Current difficulty rules are provisional.
+\textbf{Review feedback and difficulty.} Transcription can lose a minus sign and a well-sourced question can still be vague. Instructors should review a sample of questions and compare the system's difficulty choices with student performance.
 
-\textbf{Test a full class over time.} A common exam with identical questions, verified enrollment, and instructor-controlled grading remains future work. We would first measure cost and waiting time under simultaneous use and agree on how long to keep student work. A follow-up quiz could show whether performance improves after a topic is retaught. A second discipline would test how well the approach transfers.
+\textbf{Test classroom use.} Before using common exams, we need verified enrollment, instructor control over grades, and rules for retaining student work. A pilot should measure cost and waiting time under simultaneous use. A second discipline would test how well the approach transfers.
 
-The long-term test is whether students can solve the next problem independently and whether instructors can tell what helped.
+\section{Team contributions}
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}l>{\raggedright\arraybackslash}X@{}}
+Ovunc Eker & Built the course map, document processing, instructor review, and the link between student questions and course concepts. \\[4pt]
+Jonathan Ma & Integrated the initial application and developed student input, handwriting confirmation, adaptive assessment, and class activities. \\[4pt]
+Zixiang (Sean) Song & Developed course search and the checks for whether passages support a response. Helped define the tutoring engine's decisions. \\[4pt]
+Yining Li & Integrated Tavus for spoken tutoring and quizzes, designed avatar options, and compared existing study tools. \\
+\end{tabularx}
+
 \begin{thebibliography}{9}
+\small\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
 \bibitem{otto} \href{https://professor.ac/}{Professor Otto. Product overview.}
 \bibitem{memo} \href{https://www.memo.cards/for-students/}{Memo. Student workspace.}
 \bibitem{notebook} \href{https://blog.google/innovation-and-ai/models-and-research/google-labs/notebooklm-student-features/}{Google. NotebookLM features for students.}
@@ -139,6 +179,7 @@ The long-term test is whether students can solve the next problem independently 
 \bibitem{classtest} \href{https://github.com/digital-professor-lab/digital-professor/blob/74dbe8e4d77c878557f6e174ca8c6424472afa1d/tests/assessment/test_adaptive_assessment.py\#L869}{Digital Professor project. Automated test of class activity membership and results.}
 \bibitem{repo} \href{https://github.com/digital-professor-lab/digital-professor/tree/rz/JDP-59_assessement_implementation}{Digital Professor Lab. Digital Professor source code and installation guide. GitHub.}
 \bibitem{linktest} \href{https://github.com/digital-professor-lab/digital-professor/blob/74dbe8e4d77c878557f6e174ca8c6424472afa1d/tests/retrieval/test_course_retrieval.py\#L135}{Digital Professor project. Source location test for the optional search package.}
+\bibitem{avatar} \href{https://github.com/digital-professor-lab/digital-professor/blob/ff02095f998c4f3f20e3384905229e9f3ad7951e/src/digital_professor/webapp/app.py\#L535}{Digital Professor project. Tavus integration for spoken tutoring and quiz responses.}
 \end{thebibliography}
 
 \clearpage
@@ -182,12 +223,13 @@ The long-term test is whether students can solve the next problem independently 
 This walkthrough uses \emph{Introduction to Data Science} to check whether a tutoring hint leads back to the right passage. The sample is separate from the Calculus I demonstration and the 28 passage judgments in Table~\ref{tab:checks}.
 
 \subsection*{Install the application}
-Use Git and Python 3.11 or newer in a macOS or Linux terminal. The commands below download the \href{https://github.com/digital-professor-lab/digital-professor/tree/rz/JDP-59_assessement_implementation}{project branch}~\cite{repo}. We tested application revision \href{https://github.com/digital-professor-lab/digital-professor/tree/74dbe8e4d77c878557f6e174ca8c6424472afa1d}{\texttt{74dbe8e4}} with Python 3.14.6 and the sample PDFs described below.
+Use Git and Python 3.11 or newer in a macOS or Linux terminal. The commands below download the \href{https://github.com/digital-professor-lab/digital-professor/tree/rz/JDP-59_assessement_implementation}{project branch}~\cite{repo}. The sample PDFs and the tested application are available together at revision \href{https://github.com/digital-professor-lab/digital-professor/tree/ff02095f998c4f3f20e3384905229e9f3ad7951e}{\texttt{ff02095f}}. We used Python 3.14.6.
 {\small
 \begin{verbatim}
 git clone --branch rz/JDP-59_assessement_implementation \
   https://github.com/digital-professor-lab/digital-professor.git
 cd digital-professor
+git switch --detach ff02095f
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
@@ -195,7 +237,7 @@ python -m pip install -e "research/knowledge-retrieval/retrieval-tool[test]"
 cp -n .env.example .env
 \end{verbatim}
 }
-Look for \path{sampleCourse/} beside \path{requirements.txt}. If using an earlier checkout without the PDFs, copy the supplied folder there. Leave the API keys blank for this local check. Start the server with keyword search enabled and keep the terminal open.
+The \path{sampleCourse/} folder sits beside \path{requirements.txt}. Leave the API keys blank for this local check. Start the server with keyword search enabled and keep the terminal open.
 {\small
 \begin{verbatim}
 DP_RETRIEVAL_MODE=keyword PYTHONPATH=src:research/knowledge-retrieval/retrieval-tool \
@@ -212,7 +254,7 @@ DP_RETRIEVAL_MODE=keyword PYTHONPATH=src:research/knowledge-retrieval/retrieval-
 \end{enumerate}
 
 \subsection*{Try a quiz or verify the class activity}
-For generated questions, stop the server with Ctrl+C, set \path{OPENROUTER_API_KEY} in \path{.env} and restart with the same command. The provider receives course content and may charge for requests. Upload the course again, review the outline and open \emph{Assessments}. When the question bank is ready, keep the anonymous ID, select \emph{Start course assessment} and answer a question. Generated questions can vary. The optional Tavus avatar requires separate configuration.
+For generated questions, stop the server with Ctrl+C, set \path{OPENROUTER_API_KEY} in \path{.env} and restart with the same command. The provider receives course content and may charge for requests. Upload the course again, review the outline and open \emph{Assessments}. When the question bank is ready, keep the anonymous ID, select \emph{Start course assessment} and answer a question. Generated questions can vary. The optional Tavus avatar requires a separate deployment and a connection to the tutoring server.
 
 To repeat the two-participant check without a provider key, run the following in the activated environment from the repository root. One passing test confirms that the simulated participants can rejoin and that the activity reports only their scores.
 {\small
